@@ -13,7 +13,7 @@ Full-stack Node.js + React (Admin-only) application that generates 90-second sto
    npm run install:all
    ```
 2. Configure `backend/.env` (see `backend/.env.example`).
-3. Initialize SQLite:
+3. Initialize Supabase PostgreSQL (set `DATABASE_URL` and `DIRECT_URL` in `backend/.env` first):
    ```bash
    npm --prefix backend run db:generate
    npm --prefix backend run db:push
@@ -38,6 +38,7 @@ Full-stack Node.js + React (Admin-only) application that generates 90-second sto
    - `APP_TIMEZONE=Asia/Kolkata`
    - `FRONTEND_URL=https://<your-vercel-app>.vercel.app`
    - `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `JWT_SECRET`
+   - `DATABASE_URL` & `DIRECT_URL` (from Supabase → Settings → Database → Connection string)
    - `OPENCODE_API_KEY`
    - `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET`
    - `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET`

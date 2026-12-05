@@ -107,7 +107,7 @@ export async function notifyStoryPreview(params: {
     `<b>Story:</b>`,
     escapeHtml(storyPreview),
     '',
-    `<i>Video generation starts in 15 minutes (${escapeHtml(params.generateAtLabel)}).</i>`,
+    `<i>Video generation starts at ${escapeHtml(params.generateAtLabel)}.</i>`,
     `To change the topic, reply: <code>/topic your new idea</code>`,
     `To skip this run, reply: <code>/cancel</code>`,
     `Or edit/finalize in the Admin Dashboard.`,

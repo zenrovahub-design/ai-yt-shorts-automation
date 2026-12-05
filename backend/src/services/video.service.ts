@@ -135,9 +135,7 @@ async function fetchHuggingFaceImage(prompt: string): Promise<Buffer | null> {
   }
 }
 
-async function fetchSceneBackground(prompt: string, seed: number): Promise<Buffer | null> {
-  const hf = await fetchHuggingFaceImage(prompt);
-  if (hf) return hf;
+async function fetchSceneBackground(prompt: string): Promise<Buffer | null> {
   const pexels = await fetchPexelsBackground(prompt);
   if (pexels) return pexels;
 
@@ -153,7 +151,7 @@ async function fetchSceneBackground(prompt: string, seed: number): Promise<Buffe
     }
   }
 
-  return fetchPollinationsBackground(prompt, seed);
+  return null;
 }
 
 async function renderSceneImage(params: {
@@ -163,6 +161,7 @@ async function renderSceneImage(params: {
   title: string;
   caption: string;
   visualPrompt: string;
+  preloadedBg?: Buffer | null;
 }): Promise<void> {
   const palette = SCENE_PALETTES[params.sceneIndex % SCENE_PALETTES.length];
   const captionLines = wrapText(params.caption, 22).slice(0, 4);
@@ -176,7 +175,10 @@ async function renderSceneImage(params: {
     )
     .join('\n');
 
-  const bgBuf = await fetchSceneBackground(params.visualPrompt, 1000 + params.sceneIndex * 37);
+  const bgBuf =
+    params.preloadedBg !== undefined
+      ? params.preloadedBg
+      : await fetchSceneBackground(params.visualPrompt);
 
   if (bgBuf) {
     // Subtle bottom vignette + bold YouTube Shorts captions so character & surroundings remain 100% visible
@@ -326,16 +328,16 @@ function buildMotionFilter(motion: CameraMotion, durationSeconds: number): strin
   const d = Math.max(1, durationSeconds).toFixed(2);
   switch (motion) {
     case 'pan_right':
-      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})*t/${d}':y='(ih-${HEIGHT})/2',setsar=1,fps=15`;
+      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})*t/${d}':y='(ih-${HEIGHT})/2',setsar=1,fps=10`;
     case 'pan_left':
-      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})*(1-t/${d})':y='(ih-${HEIGHT})/2',setsar=1,fps=15`;
+      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})*(1-t/${d})':y='(ih-${HEIGHT})/2',setsar=1,fps=10`;
     case 'tilt_up':
-      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})/2':y='(ih-${HEIGHT})*(1-t/${d})',setsar=1,fps=15`;
+      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})/2':y='(ih-${HEIGHT})*(1-t/${d})',setsar=1,fps=10`;
     case 'tilt_down':
-      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})/2':y='(ih-${HEIGHT})*t/${d}',setsar=1,fps=15`;
+      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})/2':y='(ih-${HEIGHT})*t/${d}',setsar=1,fps=10`;
     case 'zoom_in':
     default:
-      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})/2*(1-t/${d})':y='(ih-${HEIGHT})/2*(1-t/${d})',setsar=1,fps=15`;
+      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})/2*(1-t/${d})':y='(ih-${HEIGHT})/2*(1-t/${d})',setsar=1,fps=10`;
   }
 }
 
@@ -357,6 +359,8 @@ function createSceneClip(
         vf,
         '-c:v',
         'libx264',
+        '-crf',
+        '28',
         '-tune',
         'stillimage',
         '-pix_fmt',
@@ -448,6 +452,11 @@ export async function renderShortVideo(params: {
   const clipPaths: string[] = [];
   let thumbnailPath = '';
 
+  await params.onProgress?.(28, `Generating all ${sceneCount} scene illustrations in parallel...`);
+  const preloadedBgs = await Promise.all(
+    params.story.scenes.map((s) => fetchSceneBackground(s.visualPrompt))
+  );
+
   for (let i = 0; i < sceneCount; i++) {
     const scenePct = 30 + Math.round(((i + 1) / sceneCount) * 35);
     await params.onProgress?.(scenePct - 3, `Rendering scene ${i + 1} of ${sceneCount}...`);
@@ -463,6 +472,7 @@ export async function renderShortVideo(params: {
       title: params.story.title,
       caption: scene.caption,
       visualPrompt: scene.visualPrompt,
+      preloadedBg: preloadedBgs[i],
     });
 
     if (i === 0) {

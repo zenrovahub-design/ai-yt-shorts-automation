@@ -613,11 +613,11 @@ export async function recoverOrphanedJobs(): Promise<void> {
 }
 
 export async function resumeStaleJobsIfAny(): Promise<void> {
-  const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+  const fortyFiveMinsAgo = new Date(Date.now() - 45 * 60 * 1000);
   const stale = await prisma.shortJob.findMany({
     where: {
       status: { in: ['GENERATING', 'UPLOADING'] },
-      updatedAt: { lt: fifteenMinsAgo },
+      updatedAt: { lt: fortyFiveMinsAgo },
     },
     orderBy: { createdAt: 'asc' },
     include: { tokenLogs: true },

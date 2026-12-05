@@ -16,8 +16,8 @@ if (ffprobeStatic?.path) {
 }
 sharp.cache(false);
 
-const WIDTH = 1080;
-const HEIGHT = 1920;
+const WIDTH = 720;
+const HEIGHT = 1280;
 
 const SCENE_PALETTES = [
   ['#0f172a', '#1e1b4b', '#312e81'],
@@ -92,7 +92,7 @@ async function renderSceneImage(params: {
   const captionSvg = captionLines
     .map(
       (line, idx) =>
-        `<text x="540" y="${980 + idx * 78}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="56" font-weight="800" fill="#ffffff">${escapeXml(
+        `<text x="360" y="${640 + idx * 54}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="800" fill="#ffffff">${escapeXml(
           line
         )}</text>`
     )
@@ -101,7 +101,7 @@ async function renderSceneImage(params: {
   const titleSvg = titleLines
     .map(
       (line, idx) =>
-        `<text x="540" y="${260 + idx * 54}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="700" fill="#cbd5e1">${escapeXml(
+        `<text x="360" y="${175 + idx * 38}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700" fill="#cbd5e1">${escapeXml(
           line
         )}</text>`
     )
@@ -117,13 +117,13 @@ async function renderSceneImage(params: {
         </linearGradient>
       </defs>
       <rect width="${WIDTH}" height="${HEIGHT}" fill="url(#bg)" fill-opacity="0.82" />
-      <rect x="80" y="140" width="920" height="1640" rx="44" fill="#020617" fill-opacity="0.45" stroke="#ffffff" stroke-opacity="0.14" stroke-width="3" />
-      <rect x="420" y="185" width="240" height="48" rx="24" fill="#6366f1" fill-opacity="0.9" />
-      <text x="540" y="218" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" fill="#ffffff">SCENE ${params.sceneIndex + 1} / ${params.totalScenes}</text>
+      <rect x="48" y="90" width="624" height="1100" rx="32" fill="#020617" fill-opacity="0.45" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2" />
+      <rect x="270" y="120" width="180" height="34" rx="17" fill="#6366f1" fill-opacity="0.9" />
+      <text x="360" y="143" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#ffffff">SCENE ${params.sceneIndex + 1} / ${params.totalScenes}</text>
       ${titleSvg}
-      <rect x="110" y="880" width="860" height="${Math.max(240, captionLines.length * 85 + 90)}" rx="32" fill="#000000" fill-opacity="0.6" />
+      <rect x="70" y="575" width="580" height="${Math.max(170, captionLines.length * 58 + 60)}" rx="24" fill="#000000" fill-opacity="0.6" />
       ${captionSvg}
-      <text x="540" y="1720" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="600" fill="#94a3b8">AI Story Shorts</text>
+      <text x="360" y="1145" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="600" fill="#94a3b8">AI Story Shorts</text>
     </svg>
   `;
 
@@ -253,13 +253,17 @@ function createSceneClip(
         '-t',
         durationSeconds.toFixed(2),
         '-vf',
-        `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,fps=30`,
+        `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,fps=15`,
         '-c:v',
         'libx264',
+        '-tune',
+        'stillimage',
         '-pix_fmt',
         'yuv420p',
         '-preset',
         'ultrafast',
+        '-x264-params',
+        'rc-lookahead=10:ref=1:bframes=0',
         '-threads',
         '1',
       ])
@@ -285,17 +289,11 @@ function concatClipsAndAudio(
       .input(audioPath)
       .outputOptions([
         '-c:v',
-        'libx264',
+        'copy',
         '-c:a',
         'aac',
         '-b:a',
-        '192k',
-        '-pix_fmt',
-        'yuv420p',
-        '-preset',
-        'ultrafast',
-        '-threads',
-        '1',
+        '128k',
         '-movflags',
         '+faststart',
         '-shortest',

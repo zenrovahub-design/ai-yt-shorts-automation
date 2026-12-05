@@ -87,15 +87,20 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
     }
   }, []);
 
+  const hasActiveJob = (overview?.activeJobs?.length || 0) > 0;
+
   useEffect(() => {
     loadData();
     api
       .getOpenCodeModels()
       .then((res) => setModels(res.models))
       .catch(() => {});
-    const timer = setInterval(loadData, 15000);
-    return () => clearInterval(timer);
   }, [loadData]);
+
+  useEffect(() => {
+    const timer = setInterval(loadData, hasActiveJob ? 4000 : 15000);
+    return () => clearInterval(timer);
+  }, [loadData, hasActiveJob]);
 
   async function handleGenerate(e: FormEvent) {
     e.preventDefault();
@@ -249,19 +254,24 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={handleConnectYouTube}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                integrations?.youtube.connected
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
-              }`}
-            >
-              <Youtube className="h-3.5 w-3.5" />
-              {integrations?.youtube.connected
-                ? integrations.youtube.channelTitle || 'YouTube Connected'
-                : 'Connect YouTube'}
-            </button>
+            {integrations?.youtube.connected ? (
+              <div
+                title="YouTube is permanently connected in Supabase (one-time setup)"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300"
+              >
+                <Youtube className="h-3.5 w-3.5" />
+                {integrations.youtube.channelTitle || 'YouTube Connected'}
+                <span className="text-[10px] text-emerald-400/80">(Saved)</span>
+              </div>
+            ) : (
+              <button
+                onClick={handleConnectYouTube}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 px-3 py-1.5 text-xs font-medium transition cursor-pointer"
+              >
+                <Youtube className="h-3.5 w-3.5" />
+                Connect YouTube (One-Time Setup)
+              </button>
+            )}
 
             <button
               onClick={handleToggleModels}
@@ -300,6 +310,39 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 space-y-6">
+        {hasActiveJob && (
+          <section className="rounded-xl border border-indigo-500/40 bg-indigo-500/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="relative flex h-3 w-3">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-indigo-500" />
+              </span>
+              <div>
+                <div className="text-sm font-semibold text-indigo-200">
+                  Engine Running —{' '}
+                  {overview!.activeJobs[0].status === 'UPLOADING'
+                    ? 'Uploading Short to YouTube...'
+                    : 'Generating 90s AI Short (OpenCode → TTS → FFmpeg → Cloudinary)...'}
+                </div>
+                <div className="text-xs text-indigo-300/80">
+                  Slot: <span className="font-mono">{overview!.activeJobs[0].scheduleSlot}</span>
+                  {overview!.activeJobs[0].title
+                    ? ` • ${overview!.activeJobs[0].title}`
+                    : overview!.activeJobs[0].topic
+                    ? ` • Topic: ${overview!.activeJobs[0].topic}`
+                    : ''}
+                  {overview!.activeJobs.length > 1
+                    ? ` (+${overview!.activeJobs.length - 1} more in queue)`
+                    : ''}
+                </div>
+              </div>
+            </div>
+            <span className="text-[11px] font-mono text-indigo-300 bg-indigo-950/60 border border-indigo-500/30 px-2.5 py-1 rounded-md">
+              Live Polling (4s)
+            </span>
+          </section>
+        )}
+
         {toast && (
           <div
             className={`rounded-xl border px-4 py-3 text-sm ${

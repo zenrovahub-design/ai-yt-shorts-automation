@@ -27,6 +27,7 @@ router.get('/overview', async (_req, res) => {
       uploadedShorts,
       readyShorts,
       failedShorts,
+      activeJobs,
       tokenAgg,
       tokenLogs,
       openCodeStatus,
@@ -36,6 +37,11 @@ router.get('/overview', async (_req, res) => {
       prisma.shortJob.count({ where: { status: 'UPLOADED' } }),
       prisma.shortJob.count({ where: { status: 'READY_FOR_UPLOAD' } }),
       prisma.shortJob.count({ where: { status: 'FAILED' } }),
+      prisma.shortJob.findMany({
+        where: { status: { in: ['GENERATING', 'UPLOADING'] } },
+        orderBy: { updatedAt: 'desc' },
+        select: { id: true, scheduleSlot: true, status: true, title: true, topic: true, createdAt: true },
+      }),
       prisma.tokenUsageLog.aggregate({
         _sum: {
           inputTokens: true,
@@ -89,6 +95,7 @@ router.get('/overview', async (_req, res) => {
         readyShorts,
         failedShorts,
       },
+      activeJobs,
       tokens: {
         totalRuns: tokenAgg._count.id,
         inputTokens: tokenAgg._sum.inputTokens || 0,

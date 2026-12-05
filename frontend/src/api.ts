@@ -60,6 +60,14 @@ export interface OverviewResponse {
     readyShorts: number;
     failedShorts: number;
   };
+  activeJobs: Array<{
+    id: string;
+    scheduleSlot: string;
+    status: string;
+    title: string | null;
+    topic: string | null;
+    createdAt: string;
+  }>;
   tokens: {
     totalRuns: number;
     inputTokens: number;

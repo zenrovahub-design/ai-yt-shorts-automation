@@ -141,6 +141,14 @@ export const api = {
       `/api/admin/shorts/${id}/upload`,
       { method: 'POST' }
     ),
+  finalizeShort: (
+    id: string,
+    payload: { topic?: string; title?: string; story?: string; generateNow?: boolean }
+  ) =>
+    request<{ ok: boolean; message: string }>(`/api/admin/shorts/${id}/finalize`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   getYouTubeAuthUrl: () => request<{ url: string }>('/api/youtube/auth-url'),
   getOpenCodeModels: () => request<{ models: OpenCodeModelInfo[] }>('/api/admin/opencode/models'),
   setOpenCodeModel: (model: string) =>

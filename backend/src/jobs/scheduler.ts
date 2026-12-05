@@ -1,6 +1,10 @@
 import cron from 'node-cron';
 import { env } from '../config/env';
-import { runGenerationJob, runPendingEveningUpload } from '../services/pipeline.service';
+import {
+  finalizeAndGenerateFromPreview,
+  runPendingEveningUpload,
+  runPreviewJob,
+} from '../services/pipeline.service';
 
 export interface ScheduleInfo {
   id: string;
@@ -12,46 +16,76 @@ export interface ScheduleInfo {
 
 export const SCHEDULE_DEFINITIONS: ScheduleInfo[] = [
   {
-    id: 'evening-generate',
-    label: '6:00 PM — Generate 90s Short',
-    cron: '0 18 * * *',
+    id: 'evening-preview',
+    label: '4:15 PM — Telegram Story Preview',
+    cron: '15 16 * * *',
     timezone: env.appTimezone,
     description:
-      'Generates 90-second story with OpenCode AI, renders 9:16 video, stores on Cloudinary, queues for 11 PM.',
+      'Generates story prompt with OpenCode AI and sends to Telegram 15 minutes early so you can review or change topic.',
+  },
+  {
+    id: 'evening-generate',
+    label: '4:30 PM — Finalize & Generate 90s Short',
+    cron: '30 16 * * *',
+    timezone: env.appTimezone,
+    description:
+      'Finalizes the 4:15 PM story (or Telegram /topic override), renders 9:16 video, stores on Cloudinary, queues for 11 PM.',
   },
   {
     id: 'evening-upload',
     label: '11:00 PM — Upload to YouTube',
     cron: '0 23 * * *',
     timezone: env.appTimezone,
-    description: 'Uploads the 6:00 PM Short to YouTube and sends Telegram notification.',
+    description: 'Uploads the 4:30 PM Short to YouTube and sends Telegram notification.',
+  },
+  {
+    id: 'night-preview',
+    label: '2:45 AM — Telegram Story Preview',
+    cron: '45 2 * * *',
+    timezone: env.appTimezone,
+    description:
+      'Generates night story prompt with OpenCode AI and sends to Telegram 15 minutes before 3:00 AM generation.',
   },
   {
     id: 'night-generate-upload',
-    label: '3:00 AM — Generate & Upload',
+    label: '3:00 AM — Finalize, Generate & Upload',
     cron: '0 3 * * *',
     timezone: env.appTimezone,
     description:
-      'Generates 90-second story with OpenCode AI, stores on Cloudinary, uploads immediately to YouTube, and notifies Telegram.',
+      'Finalizes the 2:45 AM story, renders 9:16 video, stores on Cloudinary, uploads immediately to YouTube, and notifies Telegram.',
   },
 ];
 
 export function startCronScheduler(): void {
-  // 1. Daily 6:00 PM: Generate 90s Short and store on Cloudinary
+  // 1. Daily 4:15 PM: 15-min story preview to Telegram
   cron.schedule(
-    '0 18 * * *',
+    '15 16 * * *',
     () => {
-      runGenerationJob({
-        scheduleSlot: 'EVENING_6PM',
-        uploadImmediately: false,
+      runPreviewJob({
+        scheduleSlot: 'EVENING_430PM',
+        generateAtLabel: '4:30 PM',
       }).catch((err) => {
-        console.error('[Cron 6:00 PM] Error:', err);
+        console.error('[Cron 4:15 PM] Error:', err);
       });
     },
     { timezone: env.appTimezone }
   );
 
-  // 2. Daily 11:00 PM: Upload the 6:00 PM Short to YouTube
+  // 2. Daily 4:30 PM: Finalize & generate 90s Short, store on Cloudinary
+  cron.schedule(
+    '30 16 * * *',
+    () => {
+      finalizeAndGenerateFromPreview({
+        scheduleSlot: 'EVENING_430PM',
+        uploadImmediately: false,
+      }).catch((err) => {
+        console.error('[Cron 4:30 PM] Error:', err);
+      });
+    },
+    { timezone: env.appTimezone }
+  );
+
+  // 3. Daily 11:00 PM: Upload the 4:30 PM Short to YouTube
   cron.schedule(
     '0 23 * * *',
     () => {
@@ -62,11 +96,25 @@ export function startCronScheduler(): void {
     { timezone: env.appTimezone }
   );
 
-  // 3. Daily 3:00 AM: Generate 90s Short and immediately upload to YouTube
+  // 4. Daily 2:45 AM: 15-min story preview to Telegram
+  cron.schedule(
+    '45 2 * * *',
+    () => {
+      runPreviewJob({
+        scheduleSlot: 'NIGHT_3AM',
+        generateAtLabel: '3:00 AM',
+      }).catch((err) => {
+        console.error('[Cron 2:45 AM] Error:', err);
+      });
+    },
+    { timezone: env.appTimezone }
+  );
+
+  // 5. Daily 3:00 AM: Finalize, generate 90s Short, and immediately upload to YouTube
   cron.schedule(
     '0 3 * * *',
     () => {
-      runGenerationJob({
+      finalizeAndGenerateFromPreview({
         scheduleSlot: 'NIGHT_3AM',
         uploadImmediately: true,
       }).catch((err) => {

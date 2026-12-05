@@ -1,14 +1,19 @@
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '../db/prisma';
-import { generateStoryWithOpenCode } from './opencode.service';
+import {
+  generateStoryWithOpenCode,
+  type GeneratedStory,
+} from './opencode.service';
 import { renderShortVideo } from './video.service';
 import { uploadShortToCloudinary } from './cloudinary.service';
 import { uploadVideoToYouTube } from './youtube.service';
 import {
+  checkTelegramOverrideSince,
   notifyPipelineError,
   notifyShortGenerated,
   notifyShortUploaded,
+  notifyStoryPreview,
 } from './telegram.service';
 
 function safeRemoveDir(dirPath: string): void {
@@ -31,76 +36,71 @@ async function downloadToTempFile(url: string, destPath: string): Promise<void> 
   fs.writeFileSync(destPath, buffer);
 }
 
-export async function runGenerationJob(params: {
-  scheduleSlot: 'EVENING_6PM' | 'NIGHT_3AM' | 'MANUAL';
-  customTopic?: string;
-  uploadImmediately: boolean;
-}): Promise<string> {
-  const scheduledUploadAt =
-    params.scheduleSlot === 'EVENING_6PM' && !params.uploadImmediately
-      ? (() => {
-          const d = new Date();
-          d.setHours(23, 0, 0, 0);
-          return d;
-        })()
-      : null;
+async function generateAndStoreStoryForJob(
+  jobId: string,
+  customTopic?: string
+): Promise<{ story: GeneratedStory; totalTokens: number }> {
+  const { story, tokens } = await generateStoryWithOpenCode(customTopic);
 
-  const job = await prisma.shortJob.create({
+  await prisma.tokenUsageLog.create({
     data: {
-      scheduleSlot: params.scheduleSlot,
-      status: 'GENERATING',
-      topic: params.customTopic || null,
-      scheduledUploadAt,
+      shortJobId: jobId,
+      provider: tokens.provider,
+      model: tokens.model,
+      inputTokens: tokens.inputTokens,
+      outputTokens: tokens.outputTokens,
+      reasoningTokens: tokens.reasoningTokens,
+      cacheReadTokens: tokens.cacheReadTokens,
+      totalTokens: tokens.totalTokens,
+      costUsd: tokens.costUsd,
+      rawSummary: tokens.rawSummary,
     },
   });
 
+  await prisma.shortJob.update({
+    where: { id: jobId },
+    data: {
+      title: story.title,
+      topic: story.topic,
+      story: story.story,
+      description: story.description,
+      tags: JSON.stringify(story.tags),
+      scenesJson: JSON.stringify(story.scenes),
+    },
+  });
+
+  return { story, totalTokens: tokens.totalTokens };
+}
+
+async function renderAndStoreJobVideo(params: {
+  jobId: string;
+  scheduleSlot: string;
+  story: GeneratedStory;
+  totalTokens: number;
+  uploadImmediately: boolean;
+}): Promise<string> {
   let workDirToClean: string | null = null;
 
   try {
-    console.log(`[Pipeline] Starting ${params.scheduleSlot} generation for job ${job.id}`);
-
-    // 1. Generate 90s story + metadata via OpenCode AI & log token usage
-    const { story, tokens } = await generateStoryWithOpenCode(params.customTopic);
-
-    await prisma.tokenUsageLog.create({
-      data: {
-        shortJobId: job.id,
-        provider: tokens.provider,
-        model: tokens.model,
-        inputTokens: tokens.inputTokens,
-        outputTokens: tokens.outputTokens,
-        reasoningTokens: tokens.reasoningTokens,
-        cacheReadTokens: tokens.cacheReadTokens,
-        totalTokens: tokens.totalTokens,
-        costUsd: tokens.costUsd,
-        rawSummary: tokens.rawSummary,
-      },
-    });
-
     await prisma.shortJob.update({
-      where: { id: job.id },
-      data: {
-        title: story.title,
-        topic: story.topic,
-        story: story.story,
-        description: story.description,
-        tags: JSON.stringify(story.tags),
-      },
+      where: { id: params.jobId },
+      data: { status: 'GENERATING', errorMessage: null },
     });
 
-    // 2. Render 90s 1080x1920 vertical video
-    const rendered = await renderShortVideo({ jobId: job.id, story });
+    const rendered = await renderShortVideo({
+      jobId: params.jobId,
+      story: params.story,
+    });
     workDirToClean = rendered.workDir;
 
-    // 3. Upload to Cloudinary
     const cloud = await uploadShortToCloudinary({
       videoPath: rendered.videoPath,
       thumbnailPath: rendered.thumbnailPath,
-      jobId: job.id,
+      jobId: params.jobId,
     });
 
     await prisma.shortJob.update({
-      where: { id: job.id },
+      where: { id: params.jobId },
       data: {
         durationSeconds: rendered.durationSeconds,
         cloudinaryUrl: cloud.videoUrl,
@@ -110,25 +110,24 @@ export async function runGenerationJob(params: {
       },
     });
 
-    // 4. Either upload immediately (3 AM / manual) or notify Telegram that 6 PM short is queued for 11 PM
     if (params.uploadImmediately) {
-      await uploadShortJobToYouTube(job.id, rendered.videoPath);
+      await uploadShortJobToYouTube(params.jobId, rendered.videoPath);
     } else {
       await notifyShortGenerated({
-        title: story.title,
+        title: params.story.title,
         cloudinaryUrl: cloud.videoUrl,
-        totalTokens: tokens.totalTokens,
+        totalTokens: params.totalTokens,
         scheduledFor: '11:00 PM',
       }).catch((e) => console.warn('[Telegram] Notify generated failed:', e));
     }
 
-    return job.id;
+    return params.jobId;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`[Pipeline] Job ${job.id} failed:`, message);
+    console.error(`[Pipeline] Job ${params.jobId} failed:`, message);
 
     await prisma.shortJob.update({
-      where: { id: job.id },
+      where: { id: params.jobId },
       data: {
         status: 'FAILED',
         errorMessage: message,
@@ -146,6 +145,254 @@ export async function runGenerationJob(params: {
     if (workDirToClean) {
       safeRemoveDir(workDirToClean);
     }
+  }
+}
+
+/**
+ * Runs 15 minutes before scheduled generation (4:15 PM & 2:45 AM)
+ * Generates the OpenCode story draft and sends it to Telegram for review/finalization.
+ */
+export async function runPreviewJob(params: {
+  scheduleSlot: 'EVENING_430PM' | 'NIGHT_3AM';
+  generateAtLabel: string;
+}): Promise<string> {
+  const scheduledUploadAt =
+    params.scheduleSlot === 'EVENING_430PM'
+      ? (() => {
+          const d = new Date();
+          d.setHours(23, 0, 0, 0);
+          return d;
+        })()
+      : null;
+
+  const job = await prisma.shortJob.create({
+    data: {
+      scheduleSlot: params.scheduleSlot,
+      status: 'PENDING_APPROVAL',
+      scheduledUploadAt,
+    },
+  });
+
+  try {
+    console.log(`[Preview] Generating 15-min preview for ${params.scheduleSlot} (${job.id})`);
+    const { story, totalTokens } = await generateAndStoreStoryForJob(job.id);
+
+    const previewMessageId = await notifyStoryPreview({
+      title: story.title,
+      topic: story.topic,
+      story: story.story,
+      generateAtLabel: params.generateAtLabel,
+      totalTokens,
+    }).catch((e) => {
+      console.warn('[Telegram] Preview notification failed:', e);
+      return null;
+    });
+
+    if (previewMessageId) {
+      await prisma.shortJob.update({
+        where: { id: job.id },
+        data: { previewMessageId },
+      });
+    }
+
+    return job.id;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await prisma.shortJob.update({
+      where: { id: job.id },
+      data: { status: 'FAILED', errorMessage: message },
+    });
+    await notifyPipelineError({
+      stage: 'PREVIEW',
+      scheduleSlot: params.scheduleSlot,
+      error: message,
+    }).catch(() => {});
+    throw err;
+  }
+}
+
+/**
+ * Runs at 4:30 PM & 3:00 AM:
+ * Picks up the PENDING_APPROVAL preview (or creates fresh if none),
+ * checks Telegram for /topic or /cancel replies, and renders + uploads.
+ */
+export async function finalizeAndGenerateFromPreview(params: {
+  scheduleSlot: 'EVENING_430PM' | 'NIGHT_3AM';
+  uploadImmediately: boolean;
+}): Promise<string | null> {
+  const pending = await prisma.shortJob.findFirst({
+    where: {
+      scheduleSlot: params.scheduleSlot,
+      status: 'PENDING_APPROVAL',
+    },
+    orderBy: { createdAt: 'desc' },
+    include: { tokenLogs: true },
+  });
+
+  if (!pending) {
+    return runGenerationJob({
+      scheduleSlot: params.scheduleSlot,
+      uploadImmediately: params.uploadImmediately,
+    });
+  }
+
+  const override = await checkTelegramOverrideSince(pending.previewMessageId);
+  if (override.action === 'cancel') {
+    await prisma.shortJob.update({
+      where: { id: pending.id },
+      data: { status: 'CANCELLED', errorMessage: 'Cancelled via Telegram /cancel' },
+    });
+    console.log(`[Pipeline] Job ${pending.id} cancelled via Telegram.`);
+    return null;
+  }
+
+  let story: GeneratedStory;
+  let totalTokens = pending.tokenLogs.reduce((s, l) => s + l.totalTokens, 0);
+
+  if (override.action === 'topic') {
+    console.log(`[Pipeline] Regenerating job ${pending.id} with Telegram /topic: ${override.topic}`);
+    const regenerated = await generateAndStoreStoryForJob(pending.id, override.topic);
+    story = regenerated.story;
+    totalTokens += regenerated.totalTokens;
+  } else if (pending.scenesJson && pending.title && pending.story) {
+    const scenes = JSON.parse(pending.scenesJson) as GeneratedStory['scenes'];
+    story = {
+      title: pending.title,
+      topic: pending.topic || 'AI Story',
+      story: pending.story,
+      description: pending.description || pending.story,
+      tags: pending.tags ? (JSON.parse(pending.tags) as string[]) : ['shorts', 'ai'],
+      scenes,
+    };
+  } else {
+    const regenerated = await generateAndStoreStoryForJob(
+      pending.id,
+      pending.topic || undefined
+    );
+    story = regenerated.story;
+    totalTokens += regenerated.totalTokens;
+  }
+
+  return renderAndStoreJobVideo({
+    jobId: pending.id,
+    scheduleSlot: params.scheduleSlot,
+    story,
+    totalTokens,
+    uploadImmediately: params.uploadImmediately,
+  });
+}
+
+export async function finalizeJobByAdmin(params: {
+  jobId: string;
+  topic?: string;
+  title?: string;
+  story?: string;
+  generateNow?: boolean;
+}): Promise<void> {
+  const job = await prisma.shortJob.findUnique({
+    where: { id: params.jobId },
+    include: { tokenLogs: true },
+  });
+  if (!job) throw new Error('ShortJob not found');
+
+  let finalStory: GeneratedStory;
+  let totalTokens = job.tokenLogs.reduce((s, l) => s + l.totalTokens, 0);
+
+  if (params.topic && params.topic.trim() && params.topic.trim() !== (job.topic || '').trim()) {
+    const regenerated = await generateAndStoreStoryForJob(job.id, params.topic.trim());
+    finalStory = regenerated.story;
+    totalTokens += regenerated.totalTokens;
+  } else {
+    const scenes = job.scenesJson
+      ? (JSON.parse(job.scenesJson) as GeneratedStory['scenes'])
+      : [];
+    const updatedTitle = params.title?.trim() || job.title || 'AI Story Short #Shorts';
+    const updatedStory = params.story?.trim() || job.story || '';
+
+    await prisma.shortJob.update({
+      where: { id: job.id },
+      data: {
+        title: updatedTitle,
+        story: updatedStory,
+      },
+    });
+
+    finalStory = {
+      title: updatedTitle,
+      topic: job.topic || 'AI Story',
+      story: updatedStory,
+      description: job.description || updatedStory,
+      tags: job.tags ? (JSON.parse(job.tags) as string[]) : ['shorts', 'ai'],
+      scenes:
+        scenes.length > 0
+          ? scenes
+          : [
+              {
+                narration: updatedStory,
+                visualPrompt: job.topic || 'mystery story',
+                caption: updatedTitle,
+              },
+            ],
+    };
+  }
+
+  if (params.generateNow) {
+    renderAndStoreJobVideo({
+      jobId: job.id,
+      scheduleSlot: job.scheduleSlot,
+      story: finalStory,
+      totalTokens,
+      uploadImmediately: job.scheduleSlot === 'NIGHT_3AM',
+    }).catch((err) => console.error('[Admin Finalize] Video render error:', err));
+  }
+}
+
+export async function runGenerationJob(params: {
+  scheduleSlot: 'EVENING_430PM' | 'NIGHT_3AM' | 'MANUAL';
+  customTopic?: string;
+  uploadImmediately: boolean;
+}): Promise<string> {
+  const scheduledUploadAt =
+    params.scheduleSlot === 'EVENING_430PM' && !params.uploadImmediately
+      ? (() => {
+          const d = new Date();
+          d.setHours(23, 0, 0, 0);
+          return d;
+        })()
+      : null;
+
+  const job = await prisma.shortJob.create({
+    data: {
+      scheduleSlot: params.scheduleSlot,
+      status: 'GENERATING',
+      topic: params.customTopic || null,
+      scheduledUploadAt,
+    },
+  });
+
+  try {
+    console.log(`[Pipeline] Starting ${params.scheduleSlot} generation for job ${job.id}`);
+    const { story, totalTokens } = await generateAndStoreStoryForJob(job.id, params.customTopic);
+
+    return await renderAndStoreJobVideo({
+      jobId: job.id,
+      scheduleSlot: params.scheduleSlot,
+      story,
+      totalTokens,
+      uploadImmediately: params.uploadImmediately,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await prisma.shortJob.update({
+      where: { id: job.id },
+      data: { status: 'FAILED', errorMessage: message },
+    });
+    await notifyPipelineError({
+      stage: 'GENERATION',
+      scheduleSlot: params.scheduleSlot,
+      error: message,
+    }).catch(() => {});
+    throw err;
   }
 }
 
@@ -242,7 +489,7 @@ export async function uploadShortJobToYouTube(
 export async function runPendingEveningUpload(): Promise<void> {
   const pending = await prisma.shortJob.findFirst({
     where: {
-      scheduleSlot: 'EVENING_6PM',
+      scheduleSlot: { in: ['EVENING_430PM', 'EVENING_6PM'] },
       status: 'READY_FOR_UPLOAD',
     },
     orderBy: { createdAt: 'desc' },

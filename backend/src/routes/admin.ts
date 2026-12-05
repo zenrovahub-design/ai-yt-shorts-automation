@@ -10,7 +10,11 @@ import {
 import { isCloudinaryConfigured } from '../services/cloudinary.service';
 import { isTelegramConfigured, sendTelegramMessage } from '../services/telegram.service';
 import { getYouTubeConnectionStatus } from '../services/youtube.service';
-import { runGenerationJob, uploadShortJobToYouTube } from '../services/pipeline.service';
+import {
+  finalizeJobByAdmin,
+  runGenerationJob,
+  uploadShortJobToYouTube,
+} from '../services/pipeline.service';
 
 const router = Router();
 
@@ -156,6 +160,32 @@ router.post('/shorts/:id/upload', async (req, res) => {
   try {
     const result = await uploadShortJobToYouTube(req.params.id);
     res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
+router.patch('/shorts/:id/finalize', async (req, res) => {
+  const { topic, title, story, generateNow } = req.body as {
+    topic?: string;
+    title?: string;
+    story?: string;
+    generateNow?: boolean;
+  };
+  try {
+    await finalizeJobByAdmin({
+      jobId: req.params.id,
+      topic,
+      title,
+      story,
+      generateNow: Boolean(generateNow),
+    });
+    res.json({
+      ok: true,
+      message: generateNow
+        ? 'Story finalized and video generation started!'
+        : 'Draft story updated and saved for scheduled generation.',
+    });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
   }

@@ -41,9 +41,11 @@ function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     UPLOADED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
     READY_FOR_UPLOAD: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    PENDING_APPROVAL: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
     GENERATING: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
     UPLOADING: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
     FAILED: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    CANCELLED: 'bg-slate-700/40 text-slate-400 border-slate-600/40',
   };
   return (
     <span
@@ -125,6 +127,23 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
       setToast({
         type: 'err',
         text: err instanceof Error ? err.message : 'YouTube upload failed',
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleFinalizeDraft(id: string, generateNow: boolean) {
+    setBusyAction(`finalize:${id}`);
+    setToast(null);
+    try {
+      const res = await api.finalizeShort(id, { generateNow });
+      setToast({ type: 'ok', text: res.message });
+      await loadData();
+    } catch (err) {
+      setToast({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Finalize failed',
       });
     } finally {
       setBusyAction(null);
@@ -660,6 +679,20 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
                             YouTube
                             <ExternalLink className="h-3 w-3" />
                           </a>
+                        )}
+
+                        {(short.status === 'PENDING_APPROVAL') && (
+                          <button
+                            type="button"
+                            disabled={busyAction === `finalize:${short.id}`}
+                            onClick={() => handleFinalizeDraft(short.id, true)}
+                            className="inline-flex items-center gap-1 rounded-md bg-purple-600 hover:bg-purple-500 disabled:opacity-50 px-2.5 py-1.5 text-xs font-medium text-white cursor-pointer"
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                            {busyAction === `finalize:${short.id}`
+                              ? 'Generating...'
+                              : 'Finalize & Generate Now'}
+                          </button>
                         )}
 
                         {(short.status === 'READY_FOR_UPLOAD' || short.status === 'FAILED') &&

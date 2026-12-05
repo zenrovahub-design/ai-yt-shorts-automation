@@ -17,13 +17,15 @@ model IntegrationSetting {
 
 model ShortJob {
   id                 String          @id @default(cuid())
-  scheduleSlot       String          // EVENING_6PM | NIGHT_3AM | MANUAL
-  status             String          // GENERATING | READY_FOR_UPLOAD | UPLOADING | UPLOADED | FAILED
+  scheduleSlot       String          // EVENING_430PM | NIGHT_3AM | MANUAL
+  status             String          // PENDING_APPROVAL | GENERATING | READY_FOR_UPLOAD | UPLOADING | UPLOADED | FAILED | CANCELLED
   topic              String?
   title              String?
   story              String?
   description        String?
   tags               String?         // JSON array string
+  scenesJson         String?         // JSON array of scenes from OpenCode preview
+  previewMessageId   Int?            // Telegram message_id for 15-min preview
   durationSeconds    Float?
   cloudinaryUrl      String?
   cloudinaryPublicId String?

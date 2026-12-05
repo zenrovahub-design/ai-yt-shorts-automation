@@ -747,7 +747,10 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
 
                       <div>
                         <h3 className="text-sm font-semibold text-white line-clamp-2">
-                          {short.title || short.topic || 'Untitled AI Short'}
+                          {short.title ||
+                            (short.status === 'GENERATING'
+                              ? 'Generating title & story with OpenCode AI...'
+                              : short.topic || 'Untitled AI Short')}
                         </h3>
                         <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
                           <span>Tokens: {short.totalTokensUsed.toLocaleString()}</span>

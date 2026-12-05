@@ -202,9 +202,12 @@ function createSceneClip(
 function concatClipsAndAudio(
   concatListPath: string,
   audioPath: string,
-  outputVideoPath: string
+  outputVideoPath: string,
+  totalDurationSeconds: number,
+  onProgress?: (percent: number) => void
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    let lastReported = -1;
     ffmpeg()
       .input(concatListPath)
       .inputOptions(['-f', 'concat', '-safe', '0'])
@@ -223,6 +226,22 @@ function concatClipsAndAudio(
         '-shortest',
       ])
       .output(outputVideoPath)
+      .on('progress', (p) => {
+        if (!onProgress) return;
+        let pct = typeof p.percent === 'number' && !Number.isNaN(p.percent) ? p.percent : 0;
+        if (!pct && p.timemark && totalDurationSeconds > 0) {
+          const parts = p.timemark.split(':').map(Number);
+          if (parts.length === 3 && parts.every((n) => !Number.isNaN(n))) {
+            const secs = parts[0] * 3600 + parts[1] * 60 + parts[2];
+            pct = (secs / totalDurationSeconds) * 100;
+          }
+        }
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        if (clamped >= lastReported + 5) {
+          lastReported = clamped;
+          onProgress(clamped);
+        }
+      })
       .on('end', () => resolve())
       .on('error', (err) => reject(err))
       .run();
@@ -232,6 +251,7 @@ function concatClipsAndAudio(
 export async function renderShortVideo(params: {
   jobId: string;
   story: GeneratedStory;
+  onProgress?: (percent: number, stage: string) => void | Promise<void>;
 }): Promise<{
   workDir: string;
   videoPath: string;
@@ -241,6 +261,7 @@ export async function renderShortVideo(params: {
   const workDir = path.resolve(process.cwd(), 'tmp', params.jobId);
   fs.mkdirSync(workDir, { recursive: true });
 
+  await params.onProgress?.(22, 'Synthesizing voiceover audio...');
   const fullNarration = params.story.scenes.map((s) => s.narration).join(' ');
   const audioPath = path.join(workDir, 'voiceover.mp3');
   await synthesizeVoiceover(fullNarration, audioPath);
@@ -254,6 +275,9 @@ export async function renderShortVideo(params: {
   let thumbnailPath = '';
 
   for (let i = 0; i < sceneCount; i++) {
+    const scenePct = 30 + Math.round(((i + 1) / sceneCount) * 35);
+    await params.onProgress?.(scenePct - 3, `Rendering scene ${i + 1} of ${sceneCount}...`);
+
     const scene = params.story.scenes[i];
     const imgPath = path.join(workDir, `scene_${i}.png`);
     const clipPath = path.join(workDir, `clip_${i}.mp4`);
@@ -274,8 +298,10 @@ export async function renderShortVideo(params: {
 
     await createSceneClip(imgPath, perSceneDuration, clipPath);
     clipPaths.push(clipPath);
+    await params.onProgress?.(scenePct, `Rendered scene ${i + 1} of ${sceneCount}`);
   }
 
+  await params.onProgress?.(68, 'Stitching scenes and audio with FFmpeg...');
   const concatListPath = path.join(workDir, 'concat.txt');
   const concatContent = clipPaths
     .map((p) => `file '${p.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`)
@@ -283,7 +309,10 @@ export async function renderShortVideo(params: {
   fs.writeFileSync(concatListPath, concatContent, 'utf8');
 
   const videoPath = path.join(workDir, `short_${params.jobId}.mp4`);
-  await concatClipsAndAudio(concatListPath, audioPath, videoPath);
+  await concatClipsAndAudio(concatListPath, audioPath, videoPath, targetDuration, (ffmpegPct) => {
+    const overall = 68 + Math.round((ffmpegPct / 100) * 17); // 68% -> 85%
+    void params.onProgress?.(overall, `Encoding final video (${ffmpegPct}%)...`);
+  });
 
   const finalDuration = await getMediaDuration(videoPath);
 

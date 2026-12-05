@@ -36,10 +36,27 @@ async function downloadToTempFile(url: string, destPath: string): Promise<void> 
   fs.writeFileSync(destPath, buffer);
 }
 
+async function updateJobProgress(
+  jobId: string,
+  progress: number,
+  progressStage: string
+): Promise<void> {
+  await prisma.shortJob
+    .update({
+      where: { id: jobId },
+      data: {
+        progress: Math.max(0, Math.min(100, Math.round(progress))),
+        progressStage,
+      },
+    })
+    .catch((err) => console.warn(`[Progress] Failed to update ${jobId}:`, err));
+}
+
 async function generateAndStoreStoryForJob(
   jobId: string,
   customTopic?: string
 ): Promise<{ story: GeneratedStory; totalTokens: number }> {
+  await updateJobProgress(jobId, 8, 'Generating story & scenes with OpenCode AI...');
   const { story, tokens } = await generateStoryWithOpenCode(customTopic);
 
   await prisma.tokenUsageLog.create({
@@ -84,15 +101,22 @@ async function renderAndStoreJobVideo(params: {
   try {
     await prisma.shortJob.update({
       where: { id: params.jobId },
-      data: { status: 'GENERATING', errorMessage: null },
+      data: {
+        status: 'GENERATING',
+        progress: 20,
+        progressStage: 'Starting video rendering...',
+        errorMessage: null,
+      },
     });
 
     const rendered = await renderShortVideo({
       jobId: params.jobId,
       story: params.story,
+      onProgress: (pct, stage) => updateJobProgress(params.jobId, pct, stage),
     });
     workDirToClean = rendered.workDir;
 
+    await updateJobProgress(params.jobId, 88, 'Uploading video & thumbnail to Cloudinary...');
     const cloud = await uploadShortToCloudinary({
       videoPath: rendered.videoPath,
       thumbnailPath: rendered.thumbnailPath,
@@ -107,6 +131,10 @@ async function renderAndStoreJobVideo(params: {
         cloudinaryPublicId: cloud.publicId,
         thumbnailUrl: cloud.thumbnailUrl,
         status: 'READY_FOR_UPLOAD',
+        progress: params.uploadImmediately ? 92 : 100,
+        progressStage: params.uploadImmediately
+          ? 'Stored on Cloudinary — uploading to YouTube...'
+          : 'Ready on Cloudinary (queued for 11:00 PM YouTube upload)',
       },
     });
 
@@ -414,7 +442,12 @@ export async function uploadShortJobToYouTube(
 
   await prisma.shortJob.update({
     where: { id: job.id },
-    data: { status: 'UPLOADING', errorMessage: null },
+    data: {
+      status: 'UPLOADING',
+      progress: 95,
+      progressStage: 'Uploading Short to YouTube...',
+      errorMessage: null,
+    },
   });
 
   const tempDownloadPath = localVideoPath
@@ -454,6 +487,8 @@ export async function uploadShortJobToYouTube(
       where: { id: job.id },
       data: {
         status: 'UPLOADED',
+        progress: 100,
+        progressStage: 'Uploaded to YouTube',
         youtubeVideoId: yt.videoId,
         youtubeUrl: yt.videoUrl,
         uploadedAt: new Date(),

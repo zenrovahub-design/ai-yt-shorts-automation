@@ -340,35 +340,46 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 space-y-6">
         {hasActiveJob && (
-          <section className="rounded-xl border border-indigo-500/40 bg-indigo-500/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="relative flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-indigo-500" />
-              </span>
-              <div>
-                <div className="text-sm font-semibold text-indigo-200">
-                  Engine Running —{' '}
-                  {overview!.activeJobs[0].status === 'UPLOADING'
-                    ? 'Uploading Short to YouTube...'
-                    : 'Generating 90s AI Short (OpenCode → TTS → FFmpeg → Cloudinary)...'}
-                </div>
-                <div className="text-xs text-indigo-300/80">
-                  Slot: <span className="font-mono">{overview!.activeJobs[0].scheduleSlot}</span>
-                  {overview!.activeJobs[0].title
-                    ? ` • ${overview!.activeJobs[0].title}`
-                    : overview!.activeJobs[0].topic
-                    ? ` • Topic: ${overview!.activeJobs[0].topic}`
-                    : ''}
-                  {overview!.activeJobs.length > 1
-                    ? ` (+${overview!.activeJobs.length - 1} more in queue)`
-                    : ''}
+          <section className="rounded-xl border border-indigo-500/40 bg-indigo-500/10 px-4 py-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="relative flex h-3 w-3 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-indigo-500" />
+                </span>
+                <div>
+                  <div className="text-sm font-semibold text-indigo-200">
+                    Engine Running — {overview!.activeJobs[0].progress ?? 0}%{' '}
+                    <span className="font-normal text-indigo-300">
+                      ({overview!.activeJobs[0].progressStage ||
+                        (overview!.activeJobs[0].status === 'UPLOADING'
+                          ? 'Uploading Short to YouTube...'
+                          : 'Generating 90s AI Short...')})
+                    </span>
+                  </div>
+                  <div className="text-xs text-indigo-300/80 line-clamp-1">
+                    Slot: <span className="font-mono">{overview!.activeJobs[0].scheduleSlot}</span>
+                    {overview!.activeJobs[0].title
+                      ? ` • ${overview!.activeJobs[0].title}`
+                      : overview!.activeJobs[0].topic
+                      ? ` • Topic: ${overview!.activeJobs[0].topic}`
+                      : ''}
+                    {overview!.activeJobs.length > 1
+                      ? ` (+${overview!.activeJobs.length - 1} more in queue)`
+                      : ''}
+                  </div>
                 </div>
               </div>
+              <span className="text-[11px] font-mono text-indigo-300 bg-indigo-950/60 border border-indigo-500/30 px-2.5 py-1 rounded-md">
+                {overview!.activeJobs[0].progress ?? 0}% • Live (4s)
+              </span>
             </div>
-            <span className="text-[11px] font-mono text-indigo-300 bg-indigo-950/60 border border-indigo-500/30 px-2.5 py-1 rounded-md">
-              Live Polling (4s)
-            </span>
+            <div className="w-full h-2 rounded-full bg-indigo-950/80 overflow-hidden">
+              <div
+                className="h-full bg-indigo-500 transition-all duration-500"
+                style={{ width: `${Math.max(4, overview!.activeJobs[0].progress ?? 0)}%` }}
+              />
+            </div>
           </section>
         )}
 
@@ -686,10 +697,25 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
                         />
                       </div>
                     ) : (
-                      <div className="aspect-[9/16] max-h-56 w-full bg-slate-950 flex items-center justify-center text-xs text-slate-500">
-                        {short.status === 'GENERATING'
-                          ? 'Generating video with OpenCode & FFmpeg...'
-                          : 'No video available'}
+                      <div className="aspect-[9/16] max-h-56 w-full bg-slate-950 flex flex-col items-center justify-center gap-2 px-6 text-center text-xs text-slate-400">
+                        {short.status === 'GENERATING' || short.status === 'UPLOADING' ? (
+                          <>
+                            <div className="text-lg font-bold text-indigo-300">
+                              {short.progress ?? 0}%
+                            </div>
+                            <div className="w-full max-w-[180px] h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                              <div
+                                className="h-full bg-indigo-500 transition-all duration-500"
+                                style={{ width: `${Math.max(4, short.progress ?? 0)}%` }}
+                              />
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              {short.progressStage || 'Generating video...'}
+                            </div>
+                          </>
+                        ) : (
+                          'No video available'
+                        )}
                       </div>
                     )}
 

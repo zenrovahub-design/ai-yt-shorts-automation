@@ -41,7 +41,16 @@ router.get('/overview', async (_req, res) => {
       prisma.shortJob.findMany({
         where: { status: { in: ['GENERATING', 'UPLOADING'] } },
         orderBy: { updatedAt: 'desc' },
-        select: { id: true, scheduleSlot: true, status: true, title: true, topic: true, createdAt: true },
+        select: {
+          id: true,
+          scheduleSlot: true,
+          status: true,
+          progress: true,
+          progressStage: true,
+          title: true,
+          topic: true,
+          createdAt: true,
+        },
       }),
       prisma.tokenUsageLog.aggregate({
         _sum: {

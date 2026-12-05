@@ -20,6 +20,8 @@ model ShortJob {
   id                 String          @id @default(cuid())
   scheduleSlot       String          // EVENING_430PM | NIGHT_3AM | MANUAL
   status             String          // PENDING_APPROVAL | GENERATING | READY_FOR_UPLOAD | UPLOADING | UPLOADED | FAILED | CANCELLED
+  progress           Int             @default(0)
+  progressStage      String?
   topic              String?
   title              String?
   story              String?

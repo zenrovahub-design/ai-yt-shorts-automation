@@ -27,6 +27,8 @@ export interface ShortJob {
   id: string;
   scheduleSlot: 'EVENING_6PM' | 'NIGHT_3AM' | 'MANUAL' | string;
   status: 'GENERATING' | 'READY_FOR_UPLOAD' | 'UPLOADING' | 'UPLOADED' | 'FAILED' | string;
+  progress?: number;
+  progressStage?: string | null;
   topic: string | null;
   title: string | null;
   story: string | null;
@@ -64,6 +66,8 @@ export interface OverviewResponse {
     id: string;
     scheduleSlot: string;
     status: string;
+    progress: number;
+    progressStage: string | null;
     title: string | null;
     topic: string | null;
     createdAt: string;

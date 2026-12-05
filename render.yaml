@@ -1,0 +1,51 @@
+services:
+  - type: web
+    name: ai-yt-shorts-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install && npm install -g opencode-ai && npm run db:generate && npm run db:push && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: DATABASE_URL
+        value: file:./prod.db
+      - key: OPENCODE_BIN
+        value: opencode
+      - key: FRONTEND_URL
+        sync: false
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OPENCODE_API_KEY
+        sync: false
+      - key: OPENCODE_MODEL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CLOUDINARY_FOLDER
+        value: ai-yt-shorts
+      - key: YOUTUBE_CLIENT_ID
+        sync: false
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false
+      - key: YOUTUBE_REDIRECT_URI
+        sync: false
+      - key: YOUTUBE_PRIVACY_STATUS
+        value: public
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false

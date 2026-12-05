@@ -1,0 +1,56 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model IntegrationSetting {
+  id                    String   @id @default("default")
+  youtubeRefreshToken   String?
+  youtubeChannelTitle   String?
+  selectedOpenCodeModel String?
+  updatedAt             DateTime @updatedAt
+}
+
+model ShortJob {
+  id                 String          @id @default(cuid())
+  scheduleSlot       String          // EVENING_6PM | NIGHT_3AM | MANUAL
+  status             String          // GENERATING | READY_FOR_UPLOAD | UPLOADING | UPLOADED | FAILED
+  topic              String?
+  title              String?
+  story              String?
+  description        String?
+  tags               String?         // JSON array string
+  durationSeconds    Float?
+  cloudinaryUrl      String?
+  cloudinaryPublicId String?
+  thumbnailUrl       String?
+  youtubeVideoId     String?
+  youtubeUrl         String?
+  telegramNotified   Boolean         @default(false)
+  errorMessage       String?
+  scheduledUploadAt  DateTime?
+  uploadedAt         DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  tokenLogs          TokenUsageLog[]
+}
+
+model TokenUsageLog {
+  id              String    @id @default(cuid())
+  shortJobId      String?
+  shortJob        ShortJob? @relation(fields: [shortJobId], references: [id], onDelete: SetNull)
+  provider        String
+  model           String
+  inputTokens     Int       @default(0)
+  outputTokens    Int       @default(0)
+  reasoningTokens Int       @default(0)
+  cacheReadTokens Int       @default(0)
+  totalTokens     Int       @default(0)
+  costUsd         Float     @default(0)
+  rawSummary      String?
+  createdAt       DateTime  @default(now())
+}

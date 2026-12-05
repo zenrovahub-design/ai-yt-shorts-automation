@@ -153,11 +153,11 @@ async function renderAndStoreJobVideo(params: {
  * Generates the OpenCode story draft and sends it to Telegram for review/finalization.
  */
 export async function runPreviewJob(params: {
-  scheduleSlot: 'EVENING_430PM' | 'NIGHT_3AM';
+  scheduleSlot: 'EVENING_630PM' | 'NIGHT_3AM';
   generateAtLabel: string;
 }): Promise<string> {
   const scheduledUploadAt =
-    params.scheduleSlot === 'EVENING_430PM'
+    params.scheduleSlot === 'EVENING_630PM'
       ? (() => {
           const d = new Date();
           d.setHours(23, 0, 0, 0);
@@ -217,7 +217,7 @@ export async function runPreviewJob(params: {
  * checks Telegram for /topic or /cancel replies, and renders + uploads.
  */
 export async function finalizeAndGenerateFromPreview(params: {
-  scheduleSlot: 'EVENING_430PM' | 'NIGHT_3AM';
+  scheduleSlot: 'EVENING_630PM' | 'NIGHT_3AM';
   uploadImmediately: boolean;
 }): Promise<string | null> {
   const pending = await prisma.shortJob.findFirst({
@@ -348,12 +348,12 @@ export async function finalizeJobByAdmin(params: {
 }
 
 export async function runGenerationJob(params: {
-  scheduleSlot: 'EVENING_430PM' | 'NIGHT_3AM' | 'MANUAL';
+  scheduleSlot: 'EVENING_630PM' | 'NIGHT_3AM' | 'MANUAL';
   customTopic?: string;
   uploadImmediately: boolean;
 }): Promise<string> {
   const scheduledUploadAt =
-    params.scheduleSlot === 'EVENING_430PM' && !params.uploadImmediately
+    params.scheduleSlot === 'EVENING_630PM' && !params.uploadImmediately
       ? (() => {
           const d = new Date();
           d.setHours(23, 0, 0, 0);
@@ -489,7 +489,7 @@ export async function uploadShortJobToYouTube(
 export async function runPendingEveningUpload(): Promise<void> {
   const pending = await prisma.shortJob.findFirst({
     where: {
-      scheduleSlot: { in: ['EVENING_430PM', 'EVENING_6PM'] },
+      scheduleSlot: { in: ['EVENING_630PM', 'EVENING_430PM', 'EVENING_6PM'] },
       status: 'READY_FOR_UPLOAD',
     },
     orderBy: { createdAt: 'desc' },

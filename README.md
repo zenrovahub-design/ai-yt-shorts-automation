@@ -3,9 +3,10 @@
 Full-stack Node.js + React (Admin-only) application that generates 90-second story-driven YouTube Shorts using **OpenCode AI**, stores videos on **Cloudinary**, auto-uploads to **YouTube**, sends **Telegram** notifications, and tracks **OpenCode token usage** and generated stories in an Admin dashboard.
 
 ## Daily Automated Schedule
-- **6:00 PM** (`0 18 * * *`): Generates a 90-second story with OpenCode AI, renders a `1080x1920` MP4 with voiceover & captions, uploads to Cloudinary, and queues it for 11:00 PM.
-- **11:00 PM** (`0 23 * * *`): Auto-uploads the 6:00 PM Short to YouTube and sends a Telegram notification.
-- **3:00 AM** (`0 3 * * *`): Generates a 90-second Short with OpenCode AI, stores on Cloudinary, immediately uploads to YouTube, and sends a Telegram notification.
+- **6:15 PM** (`15 18 * * *`): Sends OpenCode story prompt preview to Telegram (15 mins early).
+- **6:30 PM** (`30 18 * * *`): Finalizes story, renders a `1080x1920` MP4 with voiceover & captions, uploads to Cloudinary, and queues it for 11:00 PM.
+- **11:00 PM** (`0 23 * * *`): Auto-uploads the 6:30 PM Short to YouTube and sends a Telegram notification.
+- **2:45 AM** (`45 2 * * *`) & **3:00 AM** (`0 3 * * *`): Sends 15-min Telegram preview, then generates a 90-second Short, stores on Cloudinary, immediately uploads to YouTube, and notifies Telegram.
 
 ## Local Development
 1. Install dependencies:

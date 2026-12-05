@@ -32,7 +32,11 @@ app.use('/api/auth', authRoutes);
 app.use('/api/youtube', youtubeRoutes);
 app.use('/api/admin', adminRoutes);
 
-app.listen(env.port, () => {
+const server = app.listen(env.port, () => {
   console.log(`[Server] AI YT Shorts Backend running on http://localhost:${env.port}`);
   startCronScheduler();
 });
+
+// Allow >2 hours for long-running video generation/upload operations
+server.requestTimeout = 2.5 * 60 * 60 * 1000;
+server.headersTimeout = 2.5 * 60 * 60 * 1000 + 60_000;

@@ -150,10 +150,11 @@ async function runOpenCodeCli(
       env: childEnv,
     });
 
+    const TWO_AND_HALF_HOURS_MS = 2.5 * 60 * 60 * 1000;
     const timeout = setTimeout(() => {
       child.kill('SIGTERM');
-      reject(new Error('OpenCode CLI timed out after 180s'));
-    }, 180_000);
+      reject(new Error('OpenCode CLI timed out after 2.5 hours'));
+    }, TWO_AND_HALF_HOURS_MS);
 
     child.stdout.on('data', (chunk: Buffer) => stdoutChunks.push(chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk.toString('utf8')));

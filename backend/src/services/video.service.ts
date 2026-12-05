@@ -6,7 +6,10 @@ import ffprobeStatic from 'ffprobe-static';
 import sharp from 'sharp';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { env } from '../config/env';
-import type { GeneratedStory } from './opencode.service';
+import {
+  generateSceneSvgWithOpenCode,
+  type GeneratedStory,
+} from './opencode.service';
 
 if (ffmpegStatic) {
   ffmpeg.setFfmpegPath(ffmpegStatic);
@@ -137,6 +140,19 @@ async function fetchSceneBackground(prompt: string, seed: number): Promise<Buffe
   if (hf) return hf;
   const pexels = await fetchPexelsBackground(prompt);
   if (pexels) return pexels;
+
+  const svg = await generateSceneSvgWithOpenCode(prompt);
+  if (svg) {
+    try {
+      return await sharp(Buffer.from(svg))
+        .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'cover' })
+        .png()
+        .toBuffer();
+    } catch (err) {
+      console.warn('[OpenCode SVG] sharp render failed:', err instanceof Error ? err.message : String(err));
+    }
+  }
+
   return fetchPollinationsBackground(prompt, seed);
 }
 

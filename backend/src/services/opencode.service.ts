@@ -232,6 +232,37 @@ export async function refineStoryPromptWithOpenCode(
   return { refinedPrompt, tokens };
 }
 
+export async function generateSceneSvgWithOpenCode(
+  visualPrompt: string,
+  modelOverride?: string
+): Promise<string | null> {
+  const instruction = [
+    'Create a rich, expressive, 3D-shaded cartoon SVG illustration for a vertical YouTube Short scene.',
+    `Scene description: ${visualPrompt}`,
+    'Requirements:',
+    '- Root element: <svg xmlns="http://www.w3.org/2000/svg" width="864" height="1536" viewBox="0 0 864 1536">',
+    '- Use <defs> with linearGradient and radialGradient for 3D spherical shading, rim lighting, and depth.',
+    '- Draw the main character clearly (head, expressive eyes/eyebrows/mouth, hair, outfit, hands/props) and rich surroundings (buildings/room/nature, sky/lights, foreground/background layers).',
+    '- Do NOT include any <text> elements or words inside the SVG.',
+    '- Keep the lower 300px clean/darker for video captions.',
+    '- Return ONLY raw <svg ...>...</svg> with no markdown fences and no commentary.',
+  ].join('\n');
+
+  try {
+    const { combinedText } = env.opencodeApiKey
+      ? await runOpenCodeZenApi(instruction, modelOverride, false)
+      : await runOpenCodeCli(instruction, modelOverride);
+
+    const start = combinedText.indexOf('<svg');
+    const end = combinedText.lastIndexOf('</svg>');
+    if (start === -1 || end === -1 || end <= start) return null;
+    return combinedText.slice(start, end + 6);
+  } catch (err) {
+    console.warn('[OpenCode SVG] Failed:', err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
 async function runOpenCodeCli(
   prompt: string,
   modelOverride?: string

@@ -3,6 +3,7 @@ import { env } from '../config/env';
 import { prisma } from '../db/prisma';
 import {
   finalizeAndGenerateFromPreview,
+  resumeStaleJobsIfAny,
   runPendingEveningUpload,
   runPreviewJob,
 } from '../services/pipeline.service';
@@ -229,6 +230,15 @@ export function startCronScheduler(): void {
           uploadImmediately: true,
         })
       ).catch((err) => console.error('[Cron 3:00 AM] Error:', err));
+    },
+    { timezone: env.appTimezone }
+  );
+
+  // 6. Watchdog every 5 minutes: auto-resume any job stalled >15 minutes
+  cron.schedule(
+    '*/5 * * * *',
+    () => {
+      resumeStaleJobsIfAny().catch((err) => console.error('[Watchdog] Error:', err));
     },
     { timezone: env.appTimezone }
   );

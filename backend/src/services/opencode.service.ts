@@ -119,15 +119,29 @@ async function runOpenCodeZenApi(
     body.response_format = { type: 'json_object' };
   }
 
-  const res = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${env.opencodeApiKey}`,
-      'Content-Type': 'application/json',
-      'x-opencode-session': `shortsai-${Date.now()}`,
-    },
-    body: JSON.stringify(body),
-  });
+  let res: Response | null = null;
+  let lastFetchErr: unknown = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      res = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.opencodeApiKey}`,
+          'Content-Type': 'application/json',
+          'x-opencode-session': `shortsai-${Date.now()}`,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(120_000),
+      });
+      if (res.status < 500 || attempt === 2) break;
+    } catch (err) {
+      lastFetchErr = err;
+      if (attempt === 2) throw err;
+    }
+  }
+  if (!res) {
+    throw lastFetchErr instanceof Error ? lastFetchErr : new Error('OpenCode API request failed');
+  }
 
   const data = (await res.json().catch(() => ({}))) as {
     error?: { message?: string; type?: string };

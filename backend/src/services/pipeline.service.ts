@@ -539,6 +539,63 @@ export async function uploadShortJobToYouTube(
   }
 }
 
+async function resumeJob(job: {
+  id: string;
+  scheduleSlot: string;
+  status: string;
+  topic: string | null;
+  title: string | null;
+  story: string | null;
+  description: string | null;
+  tags: string | null;
+  scenesJson: string | null;
+  cloudinaryUrl: string | null;
+  tokenLogs: Array<{ totalTokens: number }>;
+}): Promise<void> {
+  if (job.status === 'UPLOADING' && job.cloudinaryUrl) {
+    console.log(`[Resume] Resuming YouTube upload for job ${job.id}...`);
+    await uploadShortJobToYouTube(job.id);
+    return;
+  }
+
+  if (job.scenesJson && job.title && job.story) {
+    console.log(`[Resume] Resuming video rendering for job ${job.id}...`);
+    const scenes = JSON.parse(job.scenesJson) as GeneratedStory['scenes'];
+    const story: GeneratedStory = {
+      title: job.title,
+      topic: job.topic || 'AI Story',
+      story: job.story,
+      description: job.description || job.story,
+      tags: job.tags ? (JSON.parse(job.tags) as string[]) : ['shorts', 'ai'],
+      scenes,
+    };
+    const totalTokens = job.tokenLogs.reduce((s, l) => s + l.totalTokens, 0);
+    await renderAndStoreJobVideo({
+      jobId: job.id,
+      scheduleSlot: job.scheduleSlot,
+      story,
+      totalTokens,
+      uploadImmediately: job.scheduleSlot === 'NIGHT_3AM',
+    });
+    return;
+  }
+
+  // Interrupted before OpenCode finished: re-run OpenCode story generation + video rendering
+  console.log(`[Resume] Re-running OpenCode & video pipeline for interrupted job ${job.id}...`);
+  await updateJobProgress(job.id, 5, 'Resuming generation after interruption...');
+  const { story, totalTokens } = await generateAndStoreStoryForJob(
+    job.id,
+    job.topic || undefined
+  );
+  await renderAndStoreJobVideo({
+    jobId: job.id,
+    scheduleSlot: job.scheduleSlot,
+    story,
+    totalTokens,
+    uploadImmediately: job.scheduleSlot === 'NIGHT_3AM',
+  });
+}
+
 export async function recoverOrphanedJobs(): Promise<void> {
   const orphaned = await prisma.shortJob.findMany({
     where: { status: { in: ['GENERATING', 'UPLOADING'] } },
@@ -549,49 +606,28 @@ export async function recoverOrphanedJobs(): Promise<void> {
   if (orphaned.length === 0) return;
 
   for (const job of orphaned) {
-    // If it was already uploading to YouTube and has a Cloudinary URL, resume YouTube upload
-    if (job.status === 'UPLOADING' && job.cloudinaryUrl) {
-      console.log(`[Startup] Resuming YouTube upload for job ${job.id}...`);
-      void uploadShortJobToYouTube(job.id).catch((err) =>
-        console.error(`[Startup] Resume upload failed for ${job.id}:`, err)
-      );
-      continue;
-    }
+    void resumeJob(job).catch((err) =>
+      console.error(`[Startup] Auto-resume failed for ${job.id}:`, err)
+    );
+  }
+}
 
-    // If OpenCode already generated the story & scenes, auto-resume video rendering without failing!
-    if (job.scenesJson && job.title && job.story) {
-      console.log(`[Startup] Auto-resuming video rendering for job ${job.id}...`);
-      const scenes = JSON.parse(job.scenesJson) as GeneratedStory['scenes'];
-      const story: GeneratedStory = {
-        title: job.title,
-        topic: job.topic || 'AI Story',
-        story: job.story,
-        description: job.description || job.story,
-        tags: job.tags ? (JSON.parse(job.tags) as string[]) : ['shorts', 'ai'],
-        scenes,
-      };
-      const totalTokens = job.tokenLogs.reduce((s, l) => s + l.totalTokens, 0);
-      void renderAndStoreJobVideo({
-        jobId: job.id,
-        scheduleSlot: job.scheduleSlot,
-        story,
-        totalTokens,
-        uploadImmediately: job.scheduleSlot === 'NIGHT_3AM',
-      }).catch((err) =>
-        console.error(`[Startup] Resume rendering failed for ${job.id}:`, err)
-      );
-      continue;
-    }
+export async function resumeStaleJobsIfAny(): Promise<void> {
+  const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+  const stale = await prisma.shortJob.findMany({
+    where: {
+      status: { in: ['GENERATING', 'UPLOADING'] },
+      updatedAt: { lt: fifteenMinsAgo },
+    },
+    orderBy: { createdAt: 'asc' },
+    include: { tokenLogs: true },
+  });
 
-    // Otherwise (died before OpenCode finished), mark FAILED so scheduler isn't blocked
-    await prisma.shortJob.update({
-      where: { id: job.id },
-      data: {
-        status: 'FAILED',
-        progressStage: 'Interrupted before story finished',
-        errorMessage: 'Server restarted before story generation finished. Please trigger again.',
-      },
-    });
+  for (const job of stale) {
+    console.warn(`[Watchdog] Job ${job.id} stalled >15m; auto-resuming...`);
+    void resumeJob(job).catch((err) =>
+      console.error(`[Watchdog] Auto-resume failed for ${job.id}:`, err)
+    );
   }
 }
 

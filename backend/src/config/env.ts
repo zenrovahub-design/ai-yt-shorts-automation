@@ -28,5 +28,6 @@ export const env = {
     | 'private',
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
   telegramChatId: process.env.TELEGRAM_CHAT_ID || '',
+  hfToken: process.env.HF_TOKEN || '',
   pexelsApiKey: process.env.PEXELS_API_KEY || '',
 };

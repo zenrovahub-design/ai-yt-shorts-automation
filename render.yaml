@@ -51,3 +51,7 @@ services:
         sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
+      - key: HF_TOKEN
+        sync: false
+      - key: PEXELS_API_KEY
+        sync: false

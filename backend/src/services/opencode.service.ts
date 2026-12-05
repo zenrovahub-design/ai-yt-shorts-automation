@@ -62,7 +62,7 @@ function buildStoryPrompt(customTopic?: string): string {
     '  "scenes": [',
     '    {',
     '      "narration": "Spoken narration for this ~15s scene (35-40 words)",',
-    '      "visualPrompt": "Detailed cinematic 9:16 scene prompt with character, action, surroundings, lighting, and camera angle (12-18 words, e.g. low-angle shot of a detective in a rain-soaked neon alley, dramatic rim lighting)",',
+    '      "visualPrompt": "3D Pixar animated style scene prompt: expressive 3D cartoon character, emotion/pose, detailed surroundings, dramatic lighting, camera angle (e.g. close-up low-angle shot of a shocked 3D Pixar style man in a hoodie looking at a glowing phone in a dark rainy street, cinematic lighting)",',
     '      "caption": "Punchy 6-10 word on-screen hook/caption for this scene",',
     '      "cameraMotion": "zoom_in | pan_left | pan_right | tilt_up | tilt_down"',
     '    }',

@@ -99,7 +99,42 @@ async function fetchPollinationsBackground(
   }
 }
 
+async function fetchHuggingFaceImage(prompt: string): Promise<Buffer | null> {
+  if (!env.hfToken) return null;
+  try {
+    const styledPrompt = `${prompt}, 3D Pixar animation style, expressive character, rich detailed environment, cinematic lighting, vertical 9:16, vibrant colors, 4k`;
+    const res = await fetch(
+      'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.hfToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          inputs: styledPrompt,
+          parameters: { width: 720, height: 1280, num_inference_steps: 4 },
+        }),
+        signal: AbortSignal.timeout(45_000),
+      }
+    );
+    if (!res.ok) {
+      console.warn(`[HF Image] HTTP ${res.status}:`, await res.text().catch(() => ''));
+      return null;
+    }
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.startsWith('image/')) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    return buf.length > 5000 ? buf : null;
+  } catch (err) {
+    console.warn('[HF Image] Error:', err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
 async function fetchSceneBackground(prompt: string, seed: number): Promise<Buffer | null> {
+  const hf = await fetchHuggingFaceImage(prompt);
+  if (hf) return hf;
   const pexels = await fetchPexelsBackground(prompt);
   if (pexels) return pexels;
   return fetchPollinationsBackground(prompt, seed);

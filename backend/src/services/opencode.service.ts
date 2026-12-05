@@ -91,12 +91,100 @@ function normalizeModelArg(modelId: string): string {
   return trimmed.includes('/') ? trimmed : `opencode/${trimmed}`;
 }
 
+function stripProviderPrefix(modelId: string): string {
+  const trimmed = modelId.trim();
+  if (!trimmed) return 'big-pickle';
+  return trimmed.includes('/') ? trimmed.split('/').slice(1).join('/') : trimmed;
+}
+
+async function runOpenCodeZenApi(
+  prompt: string,
+  modelOverride?: string,
+  jsonMode = false
+): Promise<{ combinedText: string; tokens: OpenCodeTokenMetrics }> {
+  const rawModel = modelOverride?.trim() || (await getSelectedOpenCodeModel());
+  const modelId = stripProviderPrefix(rawModel);
+
+  const body: Record<string, unknown> = {
+    model: modelId,
+    messages: [{ role: 'user', content: prompt }],
+  };
+  if (jsonMode) {
+    body.response_format = { type: 'json_object' };
+  }
+
+  const res = await fetch('https://opencode.ai/zen/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.opencodeApiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string; type?: string };
+    choices?: Array<{ message?: { content?: string } }>;
+    usage?: {
+      prompt_tokens?: number;
+      completion_tokens?: number;
+      total_tokens?: number;
+      completion_tokens_details?: { reasoning_tokens?: number };
+      prompt_tokens_details?: { cached_tokens?: number };
+    };
+    model?: string;
+  };
+
+  if (!res.ok || data.error) {
+    const errMsg = data.error?.message || `OpenCode API returned HTTP ${res.status}`;
+    throw new Error(
+      `${data.error?.type ? `${data.error.type}: ` : ''}${errMsg} (model: ${modelId})`
+    );
+  }
+
+  const combinedText = data.choices?.[0]?.message?.content?.trim() || '';
+  if (!combinedText) {
+    throw new Error(`OpenCode API returned empty content for model ${modelId}`);
+  }
+
+  const inputTokens = Number(data.usage?.prompt_tokens || 0);
+  const outputTokens = Number(data.usage?.completion_tokens || 0);
+  const reasoningTokens = Number(data.usage?.completion_tokens_details?.reasoning_tokens || 0);
+  const cacheReadTokens = Number(data.usage?.prompt_tokens_details?.cached_tokens || 0);
+  const totalTokens = Number(data.usage?.total_tokens || inputTokens + outputTokens);
+
+  return {
+    combinedText,
+    tokens: {
+      provider: 'opencode',
+      model: data.model || modelId,
+      inputTokens,
+      outputTokens,
+      reasoningTokens,
+      cacheReadTokens,
+      totalTokens,
+      costUsd: 0,
+      rawSummary: JSON.stringify({
+        api: 'zen-chat-completions',
+        model: data.model || modelId,
+        inputTokens,
+        outputTokens,
+        reasoningTokens,
+        cacheReadTokens,
+        totalTokens,
+      }),
+    },
+  };
+}
+
 export async function generateStoryWithOpenCode(
   customTopic?: string,
   modelOverride?: string
 ): Promise<OpenCodeGenerationResult> {
   const prompt = buildStoryPrompt(customTopic);
-  const { combinedText, tokens } = await runOpenCodeCli(prompt, modelOverride);
+  const { combinedText, tokens } = env.opencodeApiKey
+    ? await runOpenCodeZenApi(prompt, modelOverride, true)
+    : await runOpenCodeCli(prompt, modelOverride);
   const parsedJson = extractJsonObject(combinedText);
   const story = GeneratedStorySchema.parse(parsedJson);
 
@@ -116,7 +204,9 @@ export async function refineStoryPromptWithOpenCode(
     `Rough idea: ${rawPrompt.trim() || 'A surprising, mind-bending mystery story'}`,
   ].join('\n');
 
-  const { combinedText, tokens } = await runOpenCodeCli(instruction, modelOverride);
+  const { combinedText, tokens } = env.opencodeApiKey
+    ? await runOpenCodeZenApi(instruction, modelOverride, false)
+    : await runOpenCodeCli(instruction, modelOverride);
   const refinedPrompt = combinedText.replace(/^["'`]+|["'`]+$/g, '').trim();
   return { refinedPrompt, tokens };
 }
@@ -194,6 +284,15 @@ async function runOpenCodeCli(
     try {
       const event = JSON.parse(line) as Record<string, unknown>;
       const type = String(event.type || '');
+
+      if (type === 'error') {
+        const errObj = event.error as Record<string, unknown> | undefined;
+        const msg =
+          (typeof errObj?.message === 'string' && errObj.message) ||
+          (typeof event.message === 'string' && event.message) ||
+          JSON.stringify(event);
+        throw new Error(`OpenCode error: ${msg}`);
+      }
 
       if (type === 'text' && event.part && typeof event.part === 'object') {
         const part = event.part as Record<string, unknown>;

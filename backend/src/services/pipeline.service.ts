@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '../db/prisma';
+import { flushDeferredScheduleIfIdle } from '../jobs/scheduler';
 import {
   generateStoryWithOpenCode,
   type GeneratedStory,
@@ -172,6 +173,9 @@ async function renderAndStoreJobVideo(params: {
   } finally {
     if (workDirToClean) {
       safeRemoveDir(workDirToClean);
+    }
+    if (!params.uploadImmediately) {
+      void flushDeferredScheduleIfIdle();
     }
   }
 }
@@ -518,6 +522,7 @@ export async function uploadShortJobToYouTube(
     if (tempDownloadPath && fs.existsSync(tempDownloadPath)) {
       fs.unlinkSync(tempDownloadPath);
     }
+    void flushDeferredScheduleIfIdle();
   }
 }
 

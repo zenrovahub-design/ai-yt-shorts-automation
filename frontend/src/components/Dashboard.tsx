@@ -640,23 +640,41 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
 
             {/* Daily Schedule */}
             <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
-              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <Clock className="h-4 w-4 text-amber-400" />
-                Automated Daily Schedule
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-amber-400" />
+                  Automated Daily Schedule
+                </h2>
+                {hasActiveJob && (
+                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
+                    Paused (Engine Running)
+                  </span>
+                )}
+              </div>
               <div className="space-y-2.5">
                 {overview?.schedules.map((s) => (
                   <div
                     key={s.id}
-                    className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5"
+                    className={`rounded-lg border p-2.5 ${
+                      s.deferred
+                        ? 'border-amber-500/40 bg-amber-500/5'
+                        : 'border-slate-800 bg-slate-950/70'
+                    }`}
                   >
-                    <div className="flex items-center justify-between text-xs font-medium text-white">
+                    <div className="flex items-center justify-between text-xs font-medium text-white gap-2">
                       <span>{s.label}</span>
-                      <span className="font-mono text-[10px] text-slate-400">{s.timezone}</span>
+                      <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                        {s.timezone}
+                      </span>
                     </div>
                     <p className="mt-1 text-[11px] text-slate-400 leading-relaxed">
                       {s.description}
                     </p>
+                    {s.todayNote && (
+                      <div className="mt-1.5 text-[11px] font-medium text-amber-300">
+                        {s.todayNote}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

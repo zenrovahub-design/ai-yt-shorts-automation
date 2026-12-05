@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../db/prisma';
 import { requireAdmin } from '../middleware/auth';
-import { SCHEDULE_DEFINITIONS } from '../jobs/scheduler';
+import { getScheduleStatusForDashboard } from '../jobs/scheduler';
 import {
   checkOpenCodeStatus,
   getSelectedOpenCodeModel,
@@ -123,7 +123,7 @@ router.get('/overview', async (_req, res) => {
         telegram: { configured: isTelegramConfigured() },
         youtube: youtubeStatus,
       },
-      schedules: SCHEDULE_DEFINITIONS,
+      schedules: getScheduleStatusForDashboard(activeJobs.length > 0),
     });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

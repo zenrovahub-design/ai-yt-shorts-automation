@@ -100,6 +100,9 @@ export interface OverviewResponse {
     cron: string;
     timezone: string;
     description: string;
+    paused?: boolean;
+    deferred?: boolean;
+    todayNote?: string | null;
   }>;
 }
 

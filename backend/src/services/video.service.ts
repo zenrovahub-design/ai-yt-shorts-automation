@@ -14,6 +14,7 @@ if (ffmpegStatic) {
 if (ffprobeStatic?.path) {
   ffmpeg.setFfprobePath(ffprobeStatic.path);
 }
+sharp.cache(false);
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -190,7 +191,9 @@ function createSceneClip(
         '-pix_fmt',
         'yuv420p',
         '-preset',
-        'veryfast',
+        'ultrafast',
+        '-threads',
+        '1',
       ])
       .output(clipPath)
       .on('end', () => resolve())
@@ -221,6 +224,10 @@ function concatClipsAndAudio(
         '192k',
         '-pix_fmt',
         'yuv420p',
+        '-preset',
+        'ultrafast',
+        '-threads',
+        '1',
         '-movflags',
         '+faststart',
         '-shortest',

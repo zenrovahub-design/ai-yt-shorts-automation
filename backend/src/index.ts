@@ -3,6 +3,7 @@ import cors from 'cors';
 import express from 'express';
 import { env } from './config/env';
 import { startCronScheduler } from './jobs/scheduler';
+import { recoverOrphanedJobs } from './services/pipeline.service';
 import adminRoutes from './routes/admin';
 import authRoutes from './routes/auth';
 import youtubeRoutes from './routes/youtube';
@@ -43,8 +44,11 @@ app.use('/api/auth', authRoutes);
 app.use('/api/youtube', youtubeRoutes);
 app.use('/api/admin', adminRoutes);
 
-const server = app.listen(env.port, () => {
+const server = app.listen(env.port, async () => {
   console.log(`[Server] AI YT Shorts Backend running on http://localhost:${env.port}`);
+  await recoverOrphanedJobs().catch((err) =>
+    console.warn('[Startup] Failed to recover orphaned jobs:', err)
+  );
   startCronScheduler();
 });
 

@@ -526,6 +526,20 @@ export async function uploadShortJobToYouTube(
   }
 }
 
+export async function recoverOrphanedJobs(): Promise<void> {
+  const result = await prisma.shortJob.updateMany({
+    where: { status: { in: ['GENERATING', 'UPLOADING'] } },
+    data: {
+      status: 'FAILED',
+      progressStage: 'Interrupted by server restart',
+      errorMessage: 'Server restarted before job completed. Please trigger generation again.',
+    },
+  });
+  if (result.count > 0) {
+    console.log(`[Startup] Recovered ${result.count} orphaned GENERATING/UPLOADING job(s).`);
+  }
+}
+
 export async function runPendingEveningUpload(): Promise<void> {
   const pending = await prisma.shortJob.findFirst({
     where: {

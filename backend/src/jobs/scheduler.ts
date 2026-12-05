@@ -21,26 +21,26 @@ export interface ScheduleInfo {
 export const SCHEDULE_DEFINITIONS: ScheduleInfo[] = [
   {
     id: 'evening-preview',
-    label: '5:30 PM — Telegram Story Preview',
-    cron: '30 17 * * *',
-    timezone: env.appTimezone,
-    description:
-      'Generates story prompt with OpenCode AI and sends to Telegram at 5:30 PM so you can review or change topic before 6:00 PM.',
-  },
-  {
-    id: 'evening-generate',
-    label: '6:00 PM — Finalize & Generate 90s Short',
+    label: '6:00 PM — Telegram Story Preview',
     cron: '0 18 * * *',
     timezone: env.appTimezone,
     description:
-      'Finalizes the 5:30 PM story (or Telegram /topic override), renders 9:16 video, stores on Cloudinary, queues for 11 PM.',
+      'Generates story prompt with OpenCode AI and sends to Telegram at 6:00 PM so you can review or change topic before 6:45 PM.',
+  },
+  {
+    id: 'evening-generate',
+    label: '6:45 PM — Finalize & Generate 90s Short',
+    cron: '45 18 * * *',
+    timezone: env.appTimezone,
+    description:
+      'Finalizes the 6:00 PM story (or Telegram /topic override), renders 9:16 video, stores on Cloudinary, queues for 11 PM.',
   },
   {
     id: 'evening-upload',
     label: '11:00 PM — Upload to YouTube',
     cron: '0 23 * * *',
     timezone: env.appTimezone,
-    description: 'Uploads the 6:00 PM Short to YouTube and sends Telegram notification.',
+    description: 'Uploads the 6:45 PM Short to YouTube and sends Telegram notification.',
   },
   {
     id: 'night-preview',
@@ -166,30 +166,30 @@ export function getScheduleStatusForDashboard(engineRunning: boolean): ScheduleI
 }
 
 export function startCronScheduler(): void {
-  // 1. Daily 5:30 PM: Story preview to Telegram
+  // 1. Daily 6:00 PM: Story preview to Telegram
   cron.schedule(
-    '30 17 * * *',
+    '0 18 * * *',
     () => {
       enqueueOrRun('evening-preview', () =>
         runPreviewJob({
           scheduleSlot: 'EVENING_630PM',
-          generateAtLabel: '6:00 PM',
+          generateAtLabel: '6:45 PM',
         })
-      ).catch((err) => console.error('[Cron 5:30 PM] Error:', err));
+      ).catch((err) => console.error('[Cron 6:00 PM] Error:', err));
     },
     { timezone: env.appTimezone }
   );
 
-  // 2. Daily 6:00 PM: Finalize & generate 90s Short, store on Cloudinary
+  // 2. Daily 6:45 PM: Finalize & generate 90s Short, store on Cloudinary
   cron.schedule(
-    '0 18 * * *',
+    '45 18 * * *',
     () => {
       enqueueOrRun('evening-generate', () =>
         finalizeAndGenerateFromPreview({
           scheduleSlot: 'EVENING_630PM',
           uploadImmediately: false,
         })
-      ).catch((err) => console.error('[Cron 6:00 PM] Error:', err));
+      ).catch((err) => console.error('[Cron 6:45 PM] Error:', err));
     },
     { timezone: env.appTimezone }
   );

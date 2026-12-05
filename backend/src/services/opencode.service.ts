@@ -93,7 +93,7 @@ function normalizeModelArg(modelId: string): string {
 
 function stripProviderPrefix(modelId: string): string {
   const trimmed = modelId.trim();
-  if (!trimmed) return 'big-pickle';
+  if (!trimmed) return 'gpt-6-luna';
   return trimmed.includes('/') ? trimmed.split('/').slice(1).join('/') : trimmed;
 }
 
@@ -113,11 +113,12 @@ async function runOpenCodeZenApi(
     body.response_format = { type: 'json_object' };
   }
 
-  const res = await fetch('https://opencode.ai/zen/v1/chat/completions', {
+  const res = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${env.opencodeApiKey}`,
       'Content-Type': 'application/json',
+      'x-opencode-session': `shortsai-${Date.now()}`,
     },
     body: JSON.stringify(body),
   });
@@ -405,9 +406,14 @@ export async function listOpenCodeModels(): Promise<OpenCodeModelInfo[]> {
   if (!env.opencodeApiKey) {
     return [];
   }
-  const res = await fetch('https://opencode.ai/zen/v1/models', {
+  let res = await fetch('https://opencode.ai/zen/go/v1/models', {
     headers: { Authorization: `Bearer ${env.opencodeApiKey}` },
   });
+  if (!res.ok) {
+    res = await fetch('https://opencode.ai/zen/v1/models', {
+      headers: { Authorization: `Bearer ${env.opencodeApiKey}` },
+    });
+  }
   if (!res.ok) {
     throw new Error(`OpenCode models API returned ${res.status}`);
   }

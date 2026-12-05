@@ -72,13 +72,20 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
   const [showModels, setShowModels] = useState(false);
   const [selectedModel, setSelectedModel] = useState('');
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (retryOnNetErr = false) => {
     try {
       const [ov, sh] = await Promise.all([api.getOverview(), api.getShorts()]);
       setOverview(ov);
       setShorts(sh.shorts);
       setSelectedModel(ov.integrations.openCode.selectedModel || '');
+      setToast((prev) => (prev?.type === 'err' ? null : prev));
     } catch (err) {
+      if (retryOnNetErr) {
+        setTimeout(() => {
+          loadData(false);
+        }, 1500);
+        return;
+      }
       setToast({
         type: 'err',
         text: err instanceof Error ? err.message : 'Failed to load dashboard data',
@@ -91,7 +98,7 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
   const hasActiveJob = (overview?.activeJobs?.length || 0) > 0;
 
   useEffect(() => {
-    loadData();
+    loadData(true);
     api
       .getOpenCodeModels()
       .then((res) => setModels(res.models))
@@ -313,7 +320,7 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
             </button>
 
             <button
-              onClick={loadData}
+              onClick={() => loadData(false)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />

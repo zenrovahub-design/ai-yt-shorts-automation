@@ -110,15 +110,15 @@ async function renderAndStoreJobVideo(params: {
       },
     });
 
+    await notifyShortGenerated({
+      title: params.story.title,
+      cloudinaryUrl: cloud.videoUrl,
+      totalTokens: params.totalTokens,
+      scheduledFor: params.uploadImmediately ? 'Uploading to YouTube now' : '11:00 PM',
+    }).catch((e) => console.warn('[Telegram] Notify generated failed:', e));
+
     if (params.uploadImmediately) {
       await uploadShortJobToYouTube(params.jobId, rendered.videoPath);
-    } else {
-      await notifyShortGenerated({
-        title: params.story.title,
-        cloudinaryUrl: cloud.videoUrl,
-        totalTokens: params.totalTokens,
-        scheduledFor: '11:00 PM',
-      }).catch((e) => console.warn('[Telegram] Notify generated failed:', e));
     }
 
     return params.jobId;

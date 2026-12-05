@@ -79,6 +79,7 @@ export async function getYouTubeConnectionStatus(): Promise<{
 
 export async function uploadVideoToYouTube(params: {
   filePath: string;
+  thumbnailPath?: string | null;
   title: string;
   description: string;
   tags: string[];
@@ -123,6 +124,22 @@ export async function uploadVideoToYouTube(params: {
   const videoId = response.data.id;
   if (!videoId) {
     throw new Error('YouTube upload succeeded but no video ID was returned');
+  }
+
+  if (params.thumbnailPath && fs.existsSync(params.thumbnailPath)) {
+    try {
+      await youtube.thumbnails.set({
+        videoId,
+        media: {
+          body: fs.createReadStream(params.thumbnailPath),
+        },
+      });
+    } catch (thumbErr) {
+      console.warn(
+        '[YouTube] Thumbnail upload skipped (channel may require verification):',
+        thumbErr instanceof Error ? thumbErr.message : String(thumbErr)
+      );
+    }
   }
 
   return {

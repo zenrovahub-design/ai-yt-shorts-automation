@@ -783,6 +783,30 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
                         </div>
                       )}
 
+                      {short.description && (
+                        <div className="rounded-lg bg-slate-950/60 border border-slate-800/80 p-2.5 text-[11px] text-slate-300">
+                          <div className="font-semibold text-slate-400 mb-0.5">
+                            YouTube Description:
+                          </div>
+                          <p className="line-clamp-3 whitespace-pre-wrap text-slate-400">
+                            {short.description}
+                          </p>
+                        </div>
+                      )}
+
+                      {short.tags && short.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {short.tags.slice(0, 10).map((tag, idx) => (
+                            <span
+                              key={`${short.id}-tag-${idx}`}
+                              className="rounded bg-slate-800/90 border border-slate-700/70 px-1.5 py-0.5 text-[10px] text-slate-300"
+                            >
+                              #{tag.replace(/^#/, '')}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
                       {short.errorMessage && (
                         <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-300">
                           {short.errorMessage}

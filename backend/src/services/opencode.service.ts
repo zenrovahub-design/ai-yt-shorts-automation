@@ -14,10 +14,11 @@ const SceneSchema = z.object({
 
 const GeneratedStorySchema = z.object({
   title: z.string().min(3).max(100),
+  thumbnailText: z.string().min(2).max(50).optional(),
   topic: z.string().min(2),
   story: z.string().min(50),
   description: z.string().min(10),
-  tags: z.array(z.string()).min(1).max(15),
+  tags: z.array(z.string()).min(1).max(20),
   scenes: z.array(SceneSchema).min(4).max(8),
 });
 
@@ -52,11 +53,12 @@ function buildStoryPrompt(customTopic?: string): string {
     'Split the story into exactly 6 sequential scenes.',
     'Return ONLY valid raw JSON (no markdown fences, no commentary) matching this exact schema:',
     '{',
-    '  "title": "Catchy YouTube Shorts title under 75 chars including #Shorts",',
+    '  "title": "Catchy high-CTR YouTube Shorts title under 75 chars including #Shorts",',
+    '  "thumbnailText": "Punchy 2-5 word hook text for the thumbnail (e.g. DONT LOOK BACK)",',
     '  "topic": "Short 2-4 word topic label",',
     '  "story": "The complete cohesive story text combining all scenes",',
-    '  "description": "Engaging YouTube video description with #Shorts #StoryTime",',
-    '  "tags": ["shorts", "storytime", "ai", "story"],',
+    '  "description": "SEO-optimized YouTube Shorts description (2-3 engaging sentences + CTA to subscribe + 5 relevant hashtags including #Shorts #StoryTime)",',
+    '  "tags": ["youtube shorts", "storytime", "ai story", "thriller", "mystery", "viral shorts", "90 second story", "suspense", "plot twist", "short film"],',
     '  "scenes": [',
     '    {',
     '      "narration": "Spoken narration for this ~15s scene (35-40 words)",',

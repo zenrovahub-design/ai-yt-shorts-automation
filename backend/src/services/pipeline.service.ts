@@ -147,7 +147,7 @@ async function renderAndStoreJobVideo(params: {
     }).catch((e) => console.warn('[Telegram] Notify generated failed:', e));
 
     if (params.uploadImmediately) {
-      await uploadShortJobToYouTube(params.jobId, rendered.videoPath);
+      await uploadShortJobToYouTube(params.jobId, rendered.videoPath, rendered.thumbnailPath);
     }
 
     return params.jobId;
@@ -430,7 +430,8 @@ export async function runGenerationJob(params: {
 
 export async function uploadShortJobToYouTube(
   jobId: string,
-  localVideoPath?: string
+  localVideoPath?: string,
+  localThumbnailPath?: string
 ): Promise<{ youtubeVideoId: string; youtubeUrl: string }> {
   const job = await prisma.shortJob.findUnique({
     where: { id: jobId },
@@ -457,16 +458,25 @@ export async function uploadShortJobToYouTube(
   const tempDownloadPath = localVideoPath
     ? null
     : path.resolve(process.cwd(), 'tmp', `yt_upload_${job.id}.mp4`);
+  const tempThumbPath =
+    localThumbnailPath || !job.thumbnailUrl
+      ? null
+      : path.resolve(process.cwd(), 'tmp', `yt_thumb_${job.id}.jpg`);
 
   try {
     const fileToUpload = localVideoPath || tempDownloadPath!;
     if (tempDownloadPath && job.cloudinaryUrl) {
       await downloadToTempFile(job.cloudinaryUrl, tempDownloadPath);
     }
+    const thumbToUpload = localThumbnailPath || tempThumbPath;
+    if (tempThumbPath && job.thumbnailUrl) {
+      await downloadToTempFile(job.thumbnailUrl, tempThumbPath).catch(() => {});
+    }
 
     const tags = job.tags ? (JSON.parse(job.tags) as string[]) : ['shorts', 'ai'];
     const yt = await uploadVideoToYouTube({
       filePath: fileToUpload,
+      thumbnailPath: thumbToUpload,
       title: job.title || 'AI Story Short #Shorts',
       description: job.description || job.story || '#Shorts',
       tags,
@@ -521,6 +531,9 @@ export async function uploadShortJobToYouTube(
   } finally {
     if (tempDownloadPath && fs.existsSync(tempDownloadPath)) {
       fs.unlinkSync(tempDownloadPath);
+    }
+    if (tempThumbPath && fs.existsSync(tempThumbPath)) {
+      fs.unlinkSync(tempThumbPath);
     }
     void flushDeferredScheduleIfIdle();
   }

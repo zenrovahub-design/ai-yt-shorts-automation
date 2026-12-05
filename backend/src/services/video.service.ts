@@ -416,7 +416,32 @@ export async function renderShortVideo(params: {
 
     if (i === 0) {
       thumbnailPath = path.join(workDir, 'thumbnail.jpg');
-      await sharp(imgPath).jpeg({ quality: 90 }).toFile(thumbnailPath);
+      const thumbHook = (
+        params.story.thumbnailText ||
+        params.story.title.replace(/#Shorts/gi, '').trim()
+      )
+        .toUpperCase()
+        .slice(0, 42);
+      const hookLines = wrapText(thumbHook, 14).slice(0, 3);
+      const hookSvg = hookLines
+        .map(
+          (line, idx) =>
+            `<text x="360" y="${540 + idx * 78}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="64" font-weight="900" fill="#fde047" stroke="#000000" stroke-width="10" paint-order="stroke">${escapeXml(
+              line
+            )}</text>`
+        )
+        .join('\n');
+      const thumbOverlay = `
+        <svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
+          <rect width="${WIDTH}" height="${HEIGHT}" fill="#000000" fill-opacity="0.28" />
+          ${hookSvg}
+        </svg>
+      `;
+      await sharp(imgPath)
+        .resize(WIDTH, HEIGHT, { fit: 'cover' })
+        .composite([{ input: Buffer.from(thumbOverlay), top: 0, left: 0 }])
+        .jpeg({ quality: 92 })
+        .toFile(thumbnailPath);
     }
 
     const defaultMotions: CameraMotion[] = [

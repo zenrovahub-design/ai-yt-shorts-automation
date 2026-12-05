@@ -7,6 +7,9 @@ const SceneSchema = z.object({
   narration: z.string().min(1),
   visualPrompt: z.string().min(1),
   caption: z.string().min(1),
+  cameraMotion: z
+    .enum(['zoom_in', 'pan_left', 'pan_right', 'tilt_up', 'tilt_down'])
+    .optional(),
 });
 
 const GeneratedStorySchema = z.object({
@@ -57,8 +60,9 @@ function buildStoryPrompt(customTopic?: string): string {
     '  "scenes": [',
     '    {',
     '      "narration": "Spoken narration for this ~15s scene (35-40 words)",',
-    '      "visualPrompt": "Short keywords for background visual (2-4 words)",',
-    '      "caption": "Punchy 6-10 word on-screen hook/caption for this scene"',
+    '      "visualPrompt": "Detailed cinematic 9:16 scene prompt with character, action, surroundings, lighting, and camera angle (12-18 words, e.g. low-angle shot of a detective in a rain-soaked neon alley, dramatic rim lighting)",',
+    '      "caption": "Punchy 6-10 word on-screen hook/caption for this scene",',
+    '      "cameraMotion": "zoom_in | pan_left | pan_right | tilt_up | tilt_down"',
     '    }',
     '  ]',
     '}',

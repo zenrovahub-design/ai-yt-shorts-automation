@@ -18,6 +18,8 @@ sharp.cache(false);
 
 const WIDTH = 720;
 const HEIGHT = 1280;
+const CANVAS_WIDTH = 864;
+const CANVAS_HEIGHT = 1536;
 
 const SCENE_PALETTES = [
   ['#0f172a', '#1e1b4b', '#312e81'],
@@ -77,6 +79,32 @@ async function fetchPexelsBackground(query: string): Promise<Buffer | null> {
   }
 }
 
+async function fetchPollinationsBackground(
+  prompt: string,
+  seed: number
+): Promise<Buffer | null> {
+  try {
+    const fullPrompt = `${prompt}, cinematic vertical 9:16 composition, dramatic lighting, rich details, no text`;
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(
+      fullPrompt
+    )}?width=720&height=1280&nologo=true&seed=${seed}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(25_000) });
+    if (!res.ok) return null;
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.startsWith('image/')) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    return buf.length > 5000 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchSceneBackground(prompt: string, seed: number): Promise<Buffer | null> {
+  const pexels = await fetchPexelsBackground(prompt);
+  if (pexels) return pexels;
+  return fetchPollinationsBackground(prompt, seed);
+}
+
 async function renderSceneImage(params: {
   outputPath: string;
   sceneIndex: number;
@@ -86,64 +114,65 @@ async function renderSceneImage(params: {
   visualPrompt: string;
 }): Promise<void> {
   const palette = SCENE_PALETTES[params.sceneIndex % SCENE_PALETTES.length];
-  const captionLines = wrapText(params.caption, 24).slice(0, 5);
-  const titleLines = wrapText(params.title.replace(/#Shorts/gi, '').trim(), 28).slice(0, 2);
+  const captionLines = wrapText(params.caption, 22).slice(0, 4);
 
   const captionSvg = captionLines
     .map(
       (line, idx) =>
-        `<text x="360" y="${640 + idx * 54}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="800" fill="#ffffff">${escapeXml(
+        `<text x="432" y="${1135 + idx * 54}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="800" fill="#ffffff" stroke="#000000" stroke-width="6" paint-order="stroke">${escapeXml(
           line
         )}</text>`
     )
     .join('\n');
 
-  const titleSvg = titleLines
-    .map(
-      (line, idx) =>
-        `<text x="360" y="${175 + idx * 38}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700" fill="#cbd5e1">${escapeXml(
-          line
-        )}</text>`
-    )
-    .join('\n');
+  const bgBuf = await fetchSceneBackground(params.visualPrompt, 1000 + params.sceneIndex * 37);
 
-  const overlaySvg = `
-    <svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="${palette[0]}" />
-          <stop offset="55%" stop-color="${palette[1]}" />
-          <stop offset="100%" stop-color="${palette[2]}" />
-        </linearGradient>
-      </defs>
-      <rect width="${WIDTH}" height="${HEIGHT}" fill="url(#bg)" fill-opacity="0.82" />
-      <rect x="48" y="90" width="624" height="1100" rx="32" fill="#020617" fill-opacity="0.45" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2" />
-      <rect x="270" y="120" width="180" height="34" rx="17" fill="#6366f1" fill-opacity="0.9" />
-      <text x="360" y="143" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#ffffff">SCENE ${params.sceneIndex + 1} / ${params.totalScenes}</text>
-      ${titleSvg}
-      <rect x="70" y="575" width="580" height="${Math.max(170, captionLines.length * 58 + 60)}" rx="24" fill="#000000" fill-opacity="0.6" />
-      ${captionSvg}
-      <text x="360" y="1145" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="600" fill="#94a3b8">AI Story Shorts</text>
-    </svg>
-  `;
-
-  const pexelsBg = await fetchPexelsBackground(params.visualPrompt);
-  if (pexelsBg) {
-    await sharp(pexelsBg)
-      .resize(WIDTH, HEIGHT, { fit: 'cover' })
-      .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
+  if (bgBuf) {
+    // Subtle bottom vignette + bold YouTube Shorts captions so character & surroundings remain 100% visible
+    const captionOverlaySvg = `
+      <svg width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="vignette" x1="0" y1="0.55" x2="0" y2="1">
+            <stop offset="0%" stop-color="#000000" stop-opacity="0" />
+            <stop offset="100%" stop-color="#000000" stop-opacity="0.78" />
+          </linearGradient>
+        </defs>
+        <rect width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}" fill="url(#vignette)" />
+        ${captionSvg}
+      </svg>
+    `;
+    await sharp(bgBuf)
+      .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'cover' })
+      .composite([{ input: Buffer.from(captionOverlaySvg), top: 0, left: 0 }])
       .png()
       .toFile(params.outputPath);
   } else {
+    // Fallback gradient scene when external image API is unavailable
+    const fallbackSvg = `
+      <svg width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${palette[0]}" />
+            <stop offset="55%" stop-color="${palette[1]}" />
+            <stop offset="100%" stop-color="${palette[2]}" />
+          </linearGradient>
+        </defs>
+        <rect width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}" fill="url(#bg)" />
+        <circle cx="432" cy="540" r="240" fill="#ffffff" fill-opacity="0.06" />
+        <circle cx="432" cy="540" r="140" fill="#ffffff" fill-opacity="0.05" />
+        <rect x="72" y="1060" width="720" height="${Math.max(150, captionLines.length * 56 + 70)}" rx="24" fill="#000000" fill-opacity="0.55" />
+        ${captionSvg}
+      </svg>
+    `;
     await sharp({
       create: {
-        width: WIDTH,
-        height: HEIGHT,
+        width: CANVAS_WIDTH,
+        height: CANVAS_HEIGHT,
         channels: 4,
         background: { r: 15, g: 23, b: 42, alpha: 1 },
       },
     })
-      .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
+      .composite([{ input: Buffer.from(fallbackSvg), top: 0, left: 0 }])
       .png()
       .toFile(params.outputPath);
   }
@@ -240,11 +269,32 @@ function getMediaDuration(filePath: string): Promise<number> {
   });
 }
 
+type CameraMotion = 'zoom_in' | 'pan_left' | 'pan_right' | 'tilt_up' | 'tilt_down';
+
+function buildMotionFilter(motion: CameraMotion, durationSeconds: number): string {
+  const d = Math.max(1, durationSeconds).toFixed(2);
+  switch (motion) {
+    case 'pan_right':
+      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})*t/${d}':y='(ih-${HEIGHT})/2',setsar=1,fps=15`;
+    case 'pan_left':
+      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})*(1-t/${d})':y='(ih-${HEIGHT})/2',setsar=1,fps=15`;
+    case 'tilt_up':
+      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})/2':y='(ih-${HEIGHT})*(1-t/${d})',setsar=1,fps=15`;
+    case 'tilt_down':
+      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})/2':y='(ih-${HEIGHT})*t/${d}',setsar=1,fps=15`;
+    case 'zoom_in':
+    default:
+      return `crop=${WIDTH}:${HEIGHT}:x='(iw-${WIDTH})/2*(1-t/${d})':y='(ih-${HEIGHT})/2*(1-t/${d})',setsar=1,fps=15`;
+  }
+}
+
 function createSceneClip(
   imagePath: string,
   durationSeconds: number,
-  clipPath: string
+  clipPath: string,
+  motion: CameraMotion
 ): Promise<void> {
+  const vf = buildMotionFilter(motion, durationSeconds);
   return new Promise((resolve, reject) => {
     ffmpeg()
       .input(imagePath)
@@ -253,7 +303,7 @@ function createSceneClip(
         '-t',
         durationSeconds.toFixed(2),
         '-vf',
-        `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,fps=15`,
+        vf,
         '-c:v',
         'libx264',
         '-tune',
@@ -369,7 +419,21 @@ export async function renderShortVideo(params: {
       await sharp(imgPath).jpeg({ quality: 90 }).toFile(thumbnailPath);
     }
 
-    await createSceneClip(imgPath, perSceneDuration, clipPath);
+    const defaultMotions: CameraMotion[] = [
+      'pan_right',
+      'tilt_up',
+      'pan_left',
+      'zoom_in',
+      'tilt_down',
+      'pan_right',
+    ];
+    const motion: CameraMotion =
+      scene.cameraMotion || defaultMotions[i % defaultMotions.length];
+
+    await createSceneClip(imgPath, perSceneDuration, clipPath, motion);
+    if (fs.existsSync(imgPath) && i > 0) {
+      fs.unlinkSync(imgPath);
+    }
     clipPaths.push(clipPath);
     await params.onProgress?.(scenePct, `Rendered scene ${i + 1} of ${sceneCount}`);
   }

@@ -149,18 +149,86 @@ async function renderSceneImage(params: {
   }
 }
 
-async function synthesizeVoiceover(text: string, outputAudioPath: string): Promise<void> {
-  const tts = new MsEdgeTTS();
-  await tts.setMetadata('en-US-AndrewMultilingualNeural', OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-  const { audioStream } = tts.toStream(text);
+function sanitizeTtsText(text: string): string {
+  return text
+    .replace(/[<>&"']/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
-  await new Promise<void>((resolve, reject) => {
-    const writeStream = fs.createWriteStream(outputAudioPath);
-    audioStream.pipe(writeStream);
-    audioStream.on('error', reject);
-    writeStream.on('error', reject);
-    writeStream.on('finish', resolve);
-  });
+function splitTextIntoChunks(text: string, maxLen = 170): string[] {
+  const words = text.split(/\s+/);
+  const chunks: string[] = [];
+  let current = '';
+  for (const w of words) {
+    if ((current + ' ' + w).trim().length <= maxLen) {
+      current = (current + ' ' + w).trim();
+    } else {
+      if (current) chunks.push(current);
+      current = w;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+async function synthesizeWithGoogleFallback(text: string, outputAudioPath: string): Promise<void> {
+  const chunks = splitTextIntoChunks(text, 170);
+  const buffers: Buffer[] = [];
+  for (const chunk of chunks) {
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(
+      chunk
+    )}`;
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      },
+    });
+    if (!res.ok) {
+      throw new Error(`Google TTS fallback failed with HTTP ${res.status}`);
+    }
+    buffers.push(Buffer.from(await res.arrayBuffer()));
+  }
+  const combined = Buffer.concat(buffers);
+  if (combined.length < 1024) {
+    throw new Error('Google TTS fallback produced an empty audio file');
+  }
+  fs.writeFileSync(outputAudioPath, combined);
+}
+
+async function synthesizeVoiceover(text: string, outputAudioPath: string): Promise<void> {
+  const cleanText = sanitizeTtsText(text);
+
+  try {
+    const tts = new MsEdgeTTS();
+    await tts.setMetadata(
+      'en-US-AndrewMultilingualNeural',
+      OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3
+    );
+    const { audioStream } = tts.toStream(cleanText);
+
+    await new Promise<void>((resolve, reject) => {
+      const writeStream = fs.createWriteStream(outputAudioPath);
+      audioStream.pipe(writeStream);
+      audioStream.on('error', reject);
+      writeStream.on('error', reject);
+      writeStream.on('finish', resolve);
+    });
+
+    const stat = fs.existsSync(outputAudioPath) ? fs.statSync(outputAudioPath) : null;
+    if (stat && stat.size > 1024) {
+      return;
+    }
+    console.warn('[TTS] MsEdgeTTS produced empty/tiny file; switching to Google TTS fallback.');
+  } catch (err) {
+    console.warn(
+      '[TTS] MsEdgeTTS failed, switching to Google TTS fallback:',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+
+  await synthesizeWithGoogleFallback(cleanText, outputAudioPath);
 }
 
 function getMediaDuration(filePath: string): Promise<number> {

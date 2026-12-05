@@ -164,5 +164,10 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ model }),
     }),
+  refinePrompt: (prompt: string) =>
+    request<{ refinedPrompt: string; tokensUsed: number }>('/api/admin/opencode/refine-prompt', {
+      method: 'POST',
+      body: JSON.stringify({ prompt }),
+    }),
   testTelegram: () => request<{ ok: boolean }>('/api/admin/telegram/test', { method: 'POST' }),
 };

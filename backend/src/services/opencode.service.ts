@@ -96,6 +96,35 @@ export async function generateStoryWithOpenCode(
   modelOverride?: string
 ): Promise<OpenCodeGenerationResult> {
   const prompt = buildStoryPrompt(customTopic);
+  const { combinedText, tokens } = await runOpenCodeCli(prompt, modelOverride);
+  const parsedJson = extractJsonObject(combinedText);
+  const story = GeneratedStorySchema.parse(parsedJson);
+
+  return { story, tokens };
+}
+
+export async function refineStoryPromptWithOpenCode(
+  rawPrompt: string,
+  modelOverride?: string
+): Promise<{ refinedPrompt: string; tokens: OpenCodeTokenMetrics }> {
+  const instruction = [
+    'You are an expert YouTube Shorts viral scriptwriter and prompt engineer.',
+    'Take the user\'s rough story idea below and refine it into a vivid, high-retention 90-second YouTube Shorts story prompt.',
+    'Include: a 3-second scroll-stopping hook, central mystery/conflict, escalating tension, and a memorable twist ending.',
+    'Return ONLY the refined prompt text in 3-5 concise sentences (no markdown, no quotes, no commentary).',
+    '',
+    `Rough idea: ${rawPrompt.trim() || 'A surprising, mind-bending mystery story'}`,
+  ].join('\n');
+
+  const { combinedText, tokens } = await runOpenCodeCli(instruction, modelOverride);
+  const refinedPrompt = combinedText.replace(/^["'`]+|["'`]+$/g, '').trim();
+  return { refinedPrompt, tokens };
+}
+
+async function runOpenCodeCli(
+  prompt: string,
+  modelOverride?: string
+): Promise<{ combinedText: string; tokens: OpenCodeTokenMetrics }> {
   const rawModel = modelOverride?.trim() || (await getSelectedOpenCodeModel());
   const effectiveModel = normalizeModelArg(rawModel);
 
@@ -204,13 +233,10 @@ export async function generateStoryWithOpenCode(
   }
 
   const combinedText = textParts.join('\n').trim() || rawOutput.trim();
-  const parsedJson = extractJsonObject(combinedText);
-  const story = GeneratedStorySchema.parse(parsedJson);
-
   const totalTokens = inputTokens + outputTokens + reasoningTokens;
 
   return {
-    story,
+    combinedText,
     tokens: {
       provider,
       model,

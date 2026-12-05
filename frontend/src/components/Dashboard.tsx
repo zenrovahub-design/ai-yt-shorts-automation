@@ -22,6 +22,7 @@ import {
   Send,
   Sparkles,
   Upload,
+  Wand2,
   Youtube,
 } from 'lucide-react';
 import {
@@ -101,6 +102,27 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
     const timer = setInterval(loadData, hasActiveJob ? 4000 : 15000);
     return () => clearInterval(timer);
   }, [loadData, hasActiveJob]);
+
+  async function handleRefinePrompt() {
+    setBusyAction('refine');
+    setToast(null);
+    try {
+      const res = await api.refinePrompt(topic);
+      setTopic(res.refinedPrompt);
+      setToast({
+        type: 'ok',
+        text: `Prompt refined via OpenCode (${res.tokensUsed.toLocaleString()} tokens used). Review or click Generate!`,
+      });
+      await loadData();
+    } catch (err) {
+      setToast({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Prompt refinement failed',
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   async function handleGenerate(e: FormEvent) {
     e.preventDefault();
@@ -557,13 +579,29 @@ export function Dashboard({ admin, onLogout }: DashboardProps) {
                   ))}
                 </select>
               </div>
-              <input
-                type="text"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                placeholder="Optional story topic (or leave blank for AI)"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
-              />
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] text-slate-400">
+                    Story Topic / Prompt
+                  </label>
+                  <button
+                    type="button"
+                    disabled={busyAction === 'refine' || busyAction === 'generate'}
+                    onClick={handleRefinePrompt}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-400 hover:text-indigo-300 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Wand2 className="h-3 w-3" />
+                    {busyAction === 'refine' ? 'Refining...' : 'Refine My Prompt'}
+                  </button>
+                </div>
+                <textarea
+                  rows={3}
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  placeholder="Optional story topic or rough idea (leave blank for AI, or type an idea & click Refine My Prompt)"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none resize-y"
+                />
+              </div>
               <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"

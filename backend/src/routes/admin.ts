@@ -6,6 +6,7 @@ import {
   checkOpenCodeStatus,
   getSelectedOpenCodeModel,
   listOpenCodeModels,
+  refineStoryPromptWithOpenCode,
 } from '../services/opencode.service';
 import { isCloudinaryConfigured } from '../services/cloudinary.service';
 import { isTelegramConfigured, sendTelegramMessage } from '../services/telegram.service';
@@ -223,6 +224,30 @@ router.put('/opencode/model', async (req, res) => {
       },
     });
     res.json({ ok: true, selectedModel: cleaned });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
+router.post('/opencode/refine-prompt', async (req, res) => {
+  const { prompt } = req.body as { prompt?: string };
+  try {
+    const { refinedPrompt, tokens } = await refineStoryPromptWithOpenCode(prompt || '');
+    await prisma.tokenUsageLog.create({
+      data: {
+        shortJobId: null,
+        provider: tokens.provider,
+        model: tokens.model,
+        inputTokens: tokens.inputTokens,
+        outputTokens: tokens.outputTokens,
+        reasoningTokens: tokens.reasoningTokens,
+        cacheReadTokens: tokens.cacheReadTokens,
+        totalTokens: tokens.totalTokens,
+        costUsd: tokens.costUsd,
+        rawSummary: tokens.rawSummary,
+      },
+    });
+    res.json({ refinedPrompt, tokensUsed: tokens.totalTokens });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
